@@ -35,6 +35,8 @@
 *.gpr
 *.rep/
 *.lock
+# ESP-IDF component manager lock file: keep it so builds are reproducible.
+!firmware/production/dependencies.lock
 /.vscode/
 /.idea/
 

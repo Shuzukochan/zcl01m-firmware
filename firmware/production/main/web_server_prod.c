@@ -14,7 +14,9 @@
 #include "esp_random.h"
 #include "esp_http_server.h"
 #include "esp_timer.h"
+#include "mqtt_prod.h"
 #include "network_prod.h"
+#include "ota_prod.h"
 #include "powerboard_control.h"
 #include "settings.h"
 #include "sound.h"
@@ -68,6 +70,11 @@ static const char PAGE[] =
 "<option value=10800>3 giờ</option><option value=14400>4 giờ</option><option value=18000>5 giờ</option></select></label>"
 "<label>Múi giờ so với UTC (phút, Việt Nam = 420) <input id=timezone type=number min=-720 max=840 step=30 value=420></label>"
 "<button onclick=saveSettings()>Lưu cài đặt</button></section></div>"
+"<div class=grid><section><h2>Home Assistant (MQTT)</h2><p class=muted>Bếp tự hiện trong Home Assistant. Từ xa chỉ có nút Dừng, không bật được bếp.</p>"
+"<input id=muri placeholder='mqtt://192.168.31.10:1883'><input id=muser placeholder='Tên đăng nhập MQTT'><input id=mpass type=password placeholder='Mật khẩu (trống = giữ nguyên)'>"
+"<button onclick=saveMqtt()>Lưu MQTT</button><p id=mstat class=muted></p></section>"
+"<section><h2>Cập nhật firmware</h2><p id=otainfo class=muted></p><input id=otafile type=file accept='.bin'>"
+"<button onclick=ota()>Cập nhật</button><p id=otamsg class=muted>Chỉ cập nhật khi bếp đang nghỉ. Không rút điện khi đang cập nhật.</p></section></div>"
 "<section><h2>Cài sẵn (5 bước)</h2><label>Số <input id=pindex type=number min=1 max=5 value=1 onchange=showProfile()></label>"
 "<label>Tên <input id=pname maxlength=11 value='PROFILE 1'></label>"
 "<div class=stage><b>Bước 1</b><label>Chế độ <select id=pmode1><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear1 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp1 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime1 type=number min=0 max=300 value=0></label></div>"
@@ -83,8 +90,16 @@ static const char PAGE[] =
 "async function wifi(){try{await req('/api/wifi',{method:'POST',body:enc({ssid:ssid.value,password:wpass.value})});alert('Đã lưu')}catch(e){alert(e)}}"
 "async function saveSettings(){try{await req('/api/settings',{method:'POST',body:enc({language:lang.value,sound:+sound.checked,context:+context.checked,igbt:+igbt.checked,r21:+r21.checked,bad_i2c:+badi2c.checked,timer_screen:+tscreen.checked,cook_screen:+cookscreen.checked,sleep_clock:+sclock.checked,sleep:sleep.value,oled:oled.value,timezone:timezone.value})});alert('Đã lưu')}catch(e){alert(e)}}"
 "async function saveProfile(){try{let o={index:pindex.value-1,name:pname.value};for(let i=1;i<=5;i++){o['mode'+i]=el('pmode'+i).value;o['gear'+i]=el('pgear'+i).value;o['temp'+i]=el('ptemp'+i).value;o['time'+i]=el('ptime'+i).value}await req('/api/profile',{method:'POST',body:enc(o)});alert('Đã lưu')}catch(e){alert(e)}}"
+"async function saveMqtt(){try{await req('/api/mqtt',{method:'POST',body:enc({uri:muri.value,user:muser.value,password:mpass.value})});mpass.value='';alert('Đã lưu')}catch(e){alert(e)}}"
+"let last=null;async function ota(){let f=otafile.files[0];if(!f){alert('Chọn file zcl01m_firmware.bin');return}"
+"if(last&&last.ota.target_is_stock&&!confirm('Lần cập nhật này sẽ GHI ĐÈ firmware gốc Xiaomi trong bếp (vùng '+last.ota.target+'). Muốn quay lại bản gốc phải nạp bản sao lưu qua dây. Tiếp tục?'))return;"
+"otamsg.textContent='Đang tải lên… đừng tắt bếp';try{let r=await fetch('/api/ota',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/octet-stream'},body:f});let t=await r.text();if(!r.ok)throw Error(t);"
+"otamsg.textContent='Xong, bếp đang khởi động lại…';setTimeout(()=>location.reload(),10000)}catch(e){otamsg.textContent='Lỗi: '+e.message}}"
 "let profiles=[],loaded=false;function showProfile(){let p=profiles[Math.max(0,Math.min(4,pindex.value-1))];if(!p)return;pname.value=p.name;for(let i=1;i<=5;i++){let s=p.stages[i-1];el('pmode'+i).value=s[0];el('pgear'+i).value=s[1];el('ptemp'+i).value=s[2];el('ptime'+i).value=Math.floor(s[3]/60)}}"
-"async function poll(){try{let j=await req('/api/status');status.textContent=JSON.stringify(j,null,2);net.textContent=!j.network.enabled?'Wi-Fi TẮT':(j.network.sta_connected?'LAN '+j.network.ip:'Điểm phát cài đặt '+j.network.ap_ssid);profiles=j.profiles;if(!loaded){lang.value=j.settings.language;sound.checked=j.settings.sound;context.checked=j.settings.context;igbt.checked=j.settings.igbt;r21.checked=j.settings.r21;badi2c.checked=j.settings.bad_i2c;tscreen.checked=j.settings.timer_screen;cookscreen.checked=j.settings.cook_screen;sclock.checked=j.settings.sleep_clock;sleep.value=j.settings.sleep;oled.value=j.settings.oled;timezone.value=j.settings.timezone;showProfile();loaded=true}setTimeout(poll,1000)}catch(e){if(String(e.message).includes('login required')){auth.hidden=false;app.hidden=true;net.textContent='Cần đăng nhập'}else{net.textContent='Lỗi trạng thái: '+e.message;setTimeout(poll,2000)}}}poll();</script></html>";
+"async function poll(){try{let j=await req('/api/status');last=j;status.textContent=JSON.stringify(j,null,2);"
+"mstat.textContent=!j.mqtt.configured?'Chưa cài đặt':(j.mqtt.connected?'Đã kết nối '+j.mqtt.uri:'Chưa kết nối được '+j.mqtt.uri);"
+"otainfo.textContent='Đang chạy '+j.firmware+' ('+j.ota.running+'). Bản cập nhật sẽ ghi vào '+j.ota.target+(j.ota.target_is_stock?' – đang chứa firmware gốc Xiaomi':(j.ota.target_app?' – đang chứa '+j.ota.target_app+' '+j.ota.target_version:''));"
+"if(!loaded){muri.value=j.mqtt.uri;muser.value=j.mqtt.user}net.textContent=!j.network.enabled?'Wi-Fi TẮT':(j.network.sta_connected?'LAN '+j.network.ip:'Điểm phát cài đặt '+j.network.ap_ssid);profiles=j.profiles;if(!loaded){lang.value=j.settings.language;sound.checked=j.settings.sound;context.checked=j.settings.context;igbt.checked=j.settings.igbt;r21.checked=j.settings.r21;badi2c.checked=j.settings.bad_i2c;tscreen.checked=j.settings.timer_screen;cookscreen.checked=j.settings.cook_screen;sclock.checked=j.settings.sleep_clock;sleep.value=j.settings.sleep;oled.value=j.settings.oled;timezone.value=j.settings.timezone;showProfile();loaded=true}setTimeout(poll,1000)}catch(e){if(String(e.message).includes('login required')){auth.hidden=false;app.hidden=true;net.textContent='Cần đăng nhập'}else{net.textContent='Lỗi trạng thái: '+e.message;setTimeout(poll,2000)}}}poll();</script></html>";
 
 static void random_hex(char output[33])
 {
@@ -105,6 +120,13 @@ static esp_err_t error(httpd_req_t *req, const char *status, const char *message
     char body[160];
     snprintf(body, sizeof(body), "{\"ok\":false,\"error\":\"%s\"}", message);
     return json(req, body);
+}
+
+/* Keep user-entered text from breaking the hand-built status JSON. */
+static void json_safe(char *text)
+{
+    for (; *text; ++text)
+        if (*text == '"' || *text == '\\' || (unsigned char)*text < 0x20) *text = '_';
 }
 
 static bool cookie_authorized(httpd_req_t *req)
@@ -302,6 +324,23 @@ static esp_err_t status_handler(httpd_req_t *req)
     }
     strlcpy(buffers->profiles + profiles_used, "]",
             sizeof(buffers->profiles) - profiles_used);
+    char mqtt_uri[96], mqtt_user[64], mqtt_password[64];
+    const bool mqtt_configured = settings_mqtt_get(mqtt_uri, sizeof(mqtt_uri), mqtt_user,
+                                                   sizeof(mqtt_user), mqtt_password,
+                                                   sizeof(mqtt_password));
+    json_safe(mqtt_uri);
+    json_safe(mqtt_user);
+    ota_prod_info_t ota;
+    ota_prod_get_info(&ota);
+    char mqtt_ota[512];
+    snprintf(mqtt_ota, sizeof(mqtt_ota),
+             "\"mqtt\":{\"configured\":%s,\"connected\":%s,\"uri\":\"%s\",\"user\":\"%s\"},"
+             "\"ota\":{\"running\":\"%s\",\"target\":\"%s\",\"target_app\":\"%s\","
+             "\"target_version\":\"%s\",\"target_is_stock\":%s,\"busy\":%s},",
+             mqtt_configured ? "true" : "false", mqtt_prod_connected() ? "true" : "false",
+             mqtt_uri, mqtt_user, ota.running_slot, ota.target_slot, ota.target_app,
+             ota.target_version, ota.target_is_stock ? "true" : "false",
+             ota.busy ? "true" : "false");
     const int response_length = snprintf(buffers->response, sizeof(buffers->response),
              "{\"firmware\":\"%s\",\"cooker\":%s,\"powerboard\":%s,"
              "\"network\":{\"enabled\":%s,\"sta_connected\":%s,\"ip\":\"%s\","
@@ -310,7 +349,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              "\"igbt\":%s,\"r21\":%s,\"bad_i2c\":%s,\"timer_screen\":%s,\"cook_screen\":%s,\"sleep_clock\":%s,"
              "\"i2c_debug\":%s,"
              "\"wifi_enabled\":%s,\"sleep\":%u,\"oled\":%u,"
-             "\"timezone\":%d},\"profiles\":%s,\"persistence\":%s,"
+             "\"timezone\":%d},\"profiles\":%s,%s\"persistence\":%s,"
              "\"telemetry_dropped\":%" PRIu32 "}",
              MCL02M_FIRMWARE_VERSION, buffers->cooker, buffers->powerboard,
              network.enabled ? "true" : "false",
@@ -327,7 +366,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              settings.show_i2c_debug ? "true" : "false",
              settings.wifi_enabled ? "true" : "false",
              settings.sleep_minutes, settings.oled_timeout_s, settings.timezone_minutes,
-             buffers->profiles,
+             buffers->profiles, mqtt_ota,
              settings_persistence_available() ? "true" : "false",
              telemetry_dropped_count());
     if (response_length < 0 || (size_t)response_length >= sizeof(buffers->response)) {
@@ -419,7 +458,63 @@ static esp_err_t profile_handler(httpd_req_t *req)
            error(req, "400 Bad Request", esp_err_to_name(err));
 }
 
+static esp_err_t mqtt_handler(httpd_req_t *req)
+{
+    if (!csrf_authorized(req)) return error(req, "403 Forbidden", "auth/csrf");
+    char body[BODY_MAX], uri[96] = {0}, user[64] = {0}, password[64] = {0};
+    if (receive_body(req, body) != ESP_OK || !form_value(body, "uri", uri, sizeof(uri)))
+        return error(req, "400 Bad Request", "uri required");
+    form_value(body, "user", user, sizeof(user));
+    const bool keep_password = !form_value(body, "password", password, sizeof(password)) ||
+                               password[0] == 0;
+    if (keep_password) {
+        char old_uri[96], old_user[64];
+        settings_mqtt_get(old_uri, sizeof(old_uri), old_user, sizeof(old_user),
+                          password, sizeof(password));
+    }
+    const esp_err_t err = settings_mqtt_set(uri, user, password);
+    if (err != ESP_OK) return error(req, "400 Bad Request", "uri must start with mqtt://");
+    mqtt_prod_reconfigure();
+    return json(req, "{\"ok\":true}");
+}
+
+static esp_err_t ota_handler(httpd_req_t *req)
+{
+    if (!csrf_authorized(req)) return error(req, "403 Forbidden", "auth/csrf");
+    char reason[64] = "update refused";
+    if (req->content_len <= 0 ||
+        ota_prod_begin((size_t)req->content_len, reason, sizeof(reason)) != ESP_OK)
+        return error(req, "409 Conflict", reason);
+    static uint8_t chunk[4096];
+    size_t remaining = (size_t)req->content_len;
+    while (remaining > 0) {
+        /* Fill the buffer completely (or to the end) so the first write carries
+         * the whole image header and application descriptor. */
+        size_t filled = 0;
+        const size_t want = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
+        while (filled < want) {
+            const int count = httpd_req_recv(req, (char *)chunk + filled, want - filled);
+            if (count == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            if (count <= 0) {
+                ota_prod_abort();
+                return error(req, "400 Bad Request", "upload interrupted");
+            }
+            filled += (size_t)count;
+        }
+        if (ota_prod_write(chunk, filled, reason, sizeof(reason)) != ESP_OK)
+            return error(req, "400 Bad Request", reason);
+        remaining -= filled;
+    }
+    if (ota_prod_finish(reason, sizeof(reason)) != ESP_OK)
+        return error(req, "400 Bad Request", reason);
+    json(req, "{\"ok\":true,\"restart\":true}");
+    ota_prod_restart_later();
+    return ESP_OK;
+}
+
 static const httpd_uri_t ROUTES[] = {
+    {.uri = "/api/mqtt", .method = HTTP_POST, .handler = mqtt_handler},
+    {.uri = "/api/ota", .method = HTTP_POST, .handler = ota_handler},
     {.uri = "/", .method = HTTP_GET, .handler = root_handler},
     {.uri = "/api/login", .method = HTTP_POST, .handler = login_handler},
     {.uri = "/api/setup", .method = HTTP_POST, .handler = setup_handler},

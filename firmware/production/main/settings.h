@@ -15,6 +15,11 @@ esp_err_t settings_wifi_set(const char *ssid, const char *password);
 esp_err_t settings_wifi_clear(void);
 esp_err_t settings_factory_reset(void);
 
+/* Home Assistant MQTT broker; uri "mqtt://host:1883", empty uri disables MQTT. */
+bool settings_mqtt_get(char *uri, size_t uri_size, char *user, size_t user_size,
+                       char *password, size_t password_size);
+esp_err_t settings_mqtt_set(const char *uri, const char *user, const char *password);
+
 bool settings_admin_is_configured(void);
 bool settings_admin_verify(const char *password);
 esp_err_t settings_admin_set(const char *password);

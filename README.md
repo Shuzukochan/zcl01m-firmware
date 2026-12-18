@@ -28,6 +28,8 @@ Firmware tùy biến cho **bếp từ Xiaomi Mijia ZCL01M** (bản bán ở Vi�
 | Cooking modes | POWER (gear 0–99), TEMPERATURE (40–190 °C), 5 presets with up to 5 timed stages |
 | Timers | Cooking timer, delayed start (in / at a time), real-time clock with SNTP |
 | Wi-Fi | Setup access point and a local web page (Vietnamese) for status, settings and presets |
+| Home Assistant | MQTT with automatic discovery: state, temperatures, voltage, gear, timer, fault, and a Stop button |
+| Updates | Firmware update over Wi-Fi from the web page, with automatic fallback after three crash resets |
 | Safety | Interface-side IGBT and bottom-temperature cutoffs, no-pan detection, run-time limit, cooking lease, Stop on boot |
 | Power board | Supports both power-board families: `R28 > 2` (lookup-table NTC) and the older `R28 <= 2` boards used in the ZCL01M |
 
@@ -176,6 +178,39 @@ The full backup from step 1 restores everything if ever needed.
 The admin password, Wi-Fi and settings are cleared with **SETUP → FACTORY**
 (hold the centre button).
 
+### 7. Home Assistant (MQTT)
+
+1. In Home Assistant, install the **Mosquitto broker** add-on and the **MQTT**
+   integration, and create a user for the cooker.
+2. On the cooker's web page, section **Home Assistant (MQTT)**, enter the broker
+   (for example `mqtt://192.168.31.10:1883`), user and password, then **Lưu MQTT**.
+3. The cooker appears as **Bếp từ ZCL01M** under the MQTT integration.
+
+| Entity | Content |
+|---|---|
+| Trạng thái, Chế độ, Lỗi | cooking state, mode, fault |
+| Nhiệt độ đáy nồi, Nhiệt độ IGBT, Điện áp | sensors |
+| Mức lửa đặt / thực, Nhiệt độ đặt, Hẹn giờ còn lại | sensors |
+| Đang nấu, Có nồi | binary sensors |
+| Dừng nấu | button |
+
+Topics: `zcl01m/state` (JSON), `zcl01m/status` (`online`/`offline`),
+`zcl01m/command` (accepts only `STOP`). Heating cannot be started remotely.
+
+### 8. Update over Wi-Fi (OTA)
+
+1. Build the new firmware (`.\idf.ps1 build`).
+2. On the web page, section **Cập nhật firmware**, choose
+   `firmware\production\build\zcl01m_firmware.bin` and press **Cập nhật**.
+3. The cooker verifies the image, switches slots and restarts after about 10 s.
+
+Rules: updates are refused while cooking, and only images named
+`zcl01m_firmware` are accepted. The image goes into the slot that is not running.
+**The first OTA update overwrites the stock Xiaomi firmware in `ota_0`** (the web
+page asks for confirmation); the stock firmware can then only be restored from the
+flash backup over UART. If a new image crashes three times in a row, the cooker
+switches back to the previous slot.
+
 ### Power-board notes
 
 | Register | Meaning |
@@ -201,8 +236,8 @@ Start timeout (`EST`) and stops.
 | Voltage, NTC and IGBT readings (R28 = 01) | tested cold, with hot air and while boiling |
 | POWER mode gear 3–99, Stop, no-pan detection | tested |
 | TEMPERATURE mode on R28 = 01 boards | **not yet validated** – use POWER mode |
-| Home Assistant (MQTT) | planned |
-| Updates over Wi-Fi | not available; flash over UART |
+| Home Assistant (MQTT) | tested: discovery, live values, reconnect after update |
+| Updates over Wi-Fi (OTA) | tested: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
 
 ### License
 
@@ -220,6 +255,8 @@ MIT – see [LICENSE](LICENSE).
 | Chế độ nấu | CÔNG SUẤT (mức 0–99), NHIỆT ĐỘ (40–190 °C), 5 chương trình cài sẵn, mỗi chương trình tối đa 5 bước có hẹn giờ |
 | Hẹn giờ | Hẹn giờ nấu, hẹn giờ bật (sau / lúc), đồng hồ tự đồng bộ qua mạng |
 | Wi-Fi | Điểm phát để cài đặt và trang web nội bộ (tiếng Việt): xem trạng thái, cài đặt, chương trình cài sẵn |
+| Home Assistant | MQTT tự nhận thiết bị: trạng thái, nhiệt độ, điện áp, mức lửa, hẹn giờ, lỗi và nút Dừng |
+| Cập nhật | Cập nhật firmware qua Wi-Fi trên trang web, tự quay về bản trước nếu bản mới lỗi 3 lần liên tiếp |
 | An toàn | Cắt khi IGBT hoặc đáy nồi quá nóng, phát hiện không có nồi, giới hạn thời gian chạy, khởi động luôn ở trạng thái Dừng |
 | Bo công suất | Hỗ trợ cả hai đời bo: `R28 > 2` (bảng tra NTC) và bo đời cũ `R28 <= 2` dùng trong ZCL01M |
 
@@ -364,6 +401,38 @@ Bản sao lưu ở bước 1 khôi phục được toàn bộ nếu cần.
 
 Xóa mật khẩu quản trị, Wi-Fi và cài đặt bằng **CÀI ĐẶT → KHÔI PHỤC** (giữ nút giữa).
 
+### 7. Home Assistant (MQTT)
+
+1. Trong Home Assistant, cài add-on **Mosquitto broker** và tích hợp **MQTT**, tạo
+   một tài khoản cho bếp.
+2. Trên trang web của bếp, mục **Home Assistant (MQTT)**, nhập địa chỉ broker (ví
+   dụ `mqtt://192.168.31.10:1883`), tài khoản, mật khẩu rồi bấm **Lưu MQTT**.
+3. Bếp tự hiện trong tích hợp MQTT với tên **Bếp từ ZCL01M**.
+
+| Thực thể | Nội dung |
+|---|---|
+| Trạng thái, Chế độ, Lỗi | trạng thái nấu, chế độ, lỗi |
+| Nhiệt độ đáy nồi, Nhiệt độ IGBT, Điện áp | cảm biến |
+| Mức lửa đặt / thực, Nhiệt độ đặt, Hẹn giờ còn lại | cảm biến |
+| Đang nấu, Có nồi | cảm biến nhị phân |
+| Dừng nấu | nút bấm |
+
+Topic: `zcl01m/state` (JSON), `zcl01m/status` (`online`/`offline`),
+`zcl01m/command` (chỉ nhận `STOP`). Không thể bật bếp từ xa.
+
+### 8. Cập nhật qua Wi-Fi (OTA)
+
+1. Build firmware mới (`.\idf.ps1 build`).
+2. Trên trang web, mục **Cập nhật firmware**, chọn file
+   `firmware\production\build\zcl01m_firmware.bin` rồi bấm **Cập nhật**.
+3. Bếp kiểm tra file, chuyển vùng khởi động và tự khởi động lại sau khoảng 10 giây.
+
+Quy tắc: không cho cập nhật khi đang nấu, chỉ nhận file có tên dự án
+`zcl01m_firmware`. File được ghi vào vùng đang không chạy. **Lần cập nhật OTA đầu
+tiên sẽ ghi đè firmware gốc Xiaomi trong `ota_0`** (trang web sẽ hỏi xác nhận); sau
+đó chỉ khôi phục được firmware gốc bằng bản sao lưu qua dây UART. Nếu bản mới lỗi
+khởi động 3 lần liên tiếp, bếp tự quay về vùng trước.
+
 ### Ghi chú về bo công suất
 
 | Thanh ghi | Ý nghĩa |
@@ -388,8 +457,8 @@ suất, bếp vẫn báo lỗi hết thời gian khởi động (`EST`) và tự
 | Đọc điện áp, NTC, IGBT (R28 = 01) | đã thử khi nguội, khi thổi khí nóng và khi đun sôi |
 | Chế độ CÔNG SUẤT mức 3–99, Dừng, phát hiện không có nồi | đã thử |
 | Chế độ NHIỆT ĐỘ trên bo R28 = 01 | **chưa kiểm chứng** – hãy dùng chế độ CÔNG SUẤT |
-| Home Assistant (MQTT) | dự kiến |
-| Cập nhật qua Wi-Fi | chưa có; nạp qua UART |
+| Home Assistant (MQTT) | đã thử: tự nhận thiết bị, số liệu trực tiếp, tự kết nối lại sau cập nhật |
+| Cập nhật qua Wi-Fi (OTA) | đã thử: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
 
 ### Giấy phép
 

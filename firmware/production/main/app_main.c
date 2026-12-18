@@ -5,7 +5,9 @@
 #include "cooking_engine.h"
 #include "display_prod.h"
 #include "indicators.h"
+#include "mqtt_prod.h"
 #include "network_prod.h"
+#include "ota_prod.h"
 #include "settings.h"
 #include "sound.h"
 #include "telemetry.h"
@@ -23,6 +25,7 @@ static const char *TAG = "zcl01m_firmware";
 void app_main(void)
 {
     ESP_LOGW(TAG, "ZCL01M firmware %s: boot output is STOP", MCL02M_FIRMWARE_VERSION);
+    ota_prod_boot_guard();
     ESP_ERROR_CHECK(telemetry_init());
     ESP_ERROR_CHECK(ui_outputs_init());
     ui_outputs_all_off("production_boot");
@@ -50,6 +53,8 @@ void app_main(void)
     } else {
         const esp_err_t web_err = web_server_prod_start();
         if (web_err != ESP_OK) ESP_LOGE(TAG, "Web disabled: %s", esp_err_to_name(web_err));
+        const esp_err_t mqtt_err = mqtt_prod_init();
+        if (mqtt_err != ESP_OK) ESP_LOGE(TAG, "MQTT disabled: %s", esp_err_to_name(mqtt_err));
     }
     ESP_ERROR_CHECK(indicators_init());
 }

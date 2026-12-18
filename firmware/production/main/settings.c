@@ -318,6 +318,44 @@ esp_err_t settings_wifi_clear(void)
     return err;
 }
 
+bool settings_mqtt_get(char *uri, size_t uri_size, char *user, size_t user_size,
+                       char *password, size_t password_size)
+{
+    if (uri == NULL || user == NULL || password == NULL || s_lock == NULL) return false;
+    uri[0] = user[0] = password[0] = 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    nvs_handle_t handle = 0;
+    if (!s_persistence || nvs_open(NS, NVS_READONLY, &handle) != ESP_OK) {
+        xSemaphoreGive(s_lock);
+        return false;
+    }
+    size_t a = uri_size, b = user_size, c = password_size;
+    const bool ok = nvs_get_str(handle, "mqtt_uri", uri, &a) == ESP_OK && uri[0];
+    if (nvs_get_str(handle, "mqtt_user", user, &b) != ESP_OK) user[0] = 0;
+    if (nvs_get_str(handle, "mqtt_pass", password, &c) != ESP_OK) password[0] = 0;
+    nvs_close(handle);
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
+esp_err_t settings_mqtt_set(const char *uri, const char *user, const char *password)
+{
+    if (uri == NULL || user == NULL || password == NULL || s_lock == NULL ||
+        strlen(uri) > 95 || strlen(user) > 63 || strlen(password) > 63)
+        return ESP_ERR_INVALID_ARG;
+    if (uri[0] && strncmp(uri, "mqtt://", 7) != 0) return ESP_ERR_INVALID_ARG;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    nvs_handle_t handle = 0;
+    esp_err_t err = open_rw(&handle);
+    if (err == ESP_OK) err = nvs_set_str(handle, "mqtt_uri", uri);
+    if (err == ESP_OK) err = nvs_set_str(handle, "mqtt_user", user);
+    if (err == ESP_OK) err = nvs_set_str(handle, "mqtt_pass", password);
+    if (err == ESP_OK) err = nvs_commit(handle);
+    if (handle != 0) nvs_close(handle);
+    xSemaphoreGive(s_lock);
+    return err;
+}
+
 esp_err_t settings_factory_reset(void)
 {
     if (s_lock == NULL) return ESP_ERR_INVALID_STATE;

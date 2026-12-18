@@ -936,10 +936,26 @@ def main() -> int:
             "timezone changes are applied without requiring a reboot")
 
     forbidden = ("esp_efuse_write", "esp_efuse_batch_write", "esp_flash_erase",
-                 "esp_partition_erase", "esp_ota_begin", "esp_ota_write",
-                 "spi_flash_write", "nvs_flash_erase")
+                 "esp_partition_erase", "spi_flash_write", "nvs_flash_erase")
     require(not [name for name in forbidden if name in source],
-            "application has no eFuse/OTA/erase or automatic NVS erase API")
+            "application has no eFuse/raw-flash erase or automatic NVS erase API")
+    ota_users = [path.name for path in MAIN.glob("*.c")
+                 if re.search(r"\besp_ota_(begin|write|end|set_boot_partition)\(",
+                              path.read_text(encoding="utf-8"))]
+    ota = (MAIN / "ota_prod.c").read_text(encoding="utf-8")
+    ota_begin = ota[ota.index("esp_err_t ota_prod_begin"):ota.index("esp_err_t ota_prod_write")]
+    ota_finish = ota[ota.index("esp_err_t ota_prod_finish"):ota.index("void ota_prod_abort")]
+    require(ota_users == ["ota_prod.c"] and
+            "if (!cooker_idle())" in ota_begin and
+            'PROJECT_NAME "zcl01m_firmware"' in ota and
+            "strncmp(desc->project_name, PROJECT_NAME" in ota and
+            ota_finish.index("esp_ota_end(") < ota_finish.index("esp_ota_set_boot_partition("),
+            "OTA lives only in ota_prod.c, refuses updates while cooking, accepts only "
+            "ZCL01M images and switches the boot slot only after verification")
+    mqtt = (MAIN / "mqtt_prod.c").read_text(encoding="utf-8")
+    require("cooking_start(" not in mqtt and "cooking_set_" not in mqtt and
+            "cooking_pause_resume(" not in mqtt and 'cooking_stop("MQTT STOP")' in mqtt,
+            "MQTT can only stop heating, never start or change it")
     nvs_writers = [path.name for path in MAIN.glob("*.c")
                    if "nvs_set_" in path.read_text(encoding="utf-8")]
     require(nvs_writers == ["settings.c"],

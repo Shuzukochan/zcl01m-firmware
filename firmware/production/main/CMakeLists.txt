@@ -28,8 +28,10 @@ idf_component_register(
         "display_prod.c"
         "indicators.c"
         "lang_vi.c"
+        "mqtt_prod.c"
         "network_prod.c"
         "oled_assets.c"
+        "ota_prod.c"
         "settings.c"
         "sound.c"
         "temperature_ctrl.c"
@@ -47,6 +49,8 @@ idf_component_register(
         "${UI_SHARED}"
         ${PRIVATE_SOUND_INCLUDE_DIRS}
     REQUIRES
+        app_update
+        esp_app_format
         esp_driver_gpio
         esp_driver_i2c
         esp_driver_ledc
