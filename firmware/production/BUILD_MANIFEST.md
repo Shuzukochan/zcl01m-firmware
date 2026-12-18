@@ -1,6 +1,6 @@
 # Build manifest / Bản kê build
 
-Release: **1.1.1** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
+Release: **1.1.4** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
 (Unicore) · Build date 2026-12-19
 
 The app header embeds compile metadata, so a clean rebuild on another machine may
@@ -12,10 +12,27 @@ ra SHA-256 khác dù cùng kích thước và cùng mã nguồn.
 ## App image
 
 - File: `build/zcl01m_firmware.bin`
-- Size: `1035152` bytes (`0xFCB90`)
-- SHA-256: `f1a5a2e166d75c33a374cf1535802cedd807beae2a6f41487d5ef91dde6edb0b`
-- ESP image validation hash: `4ac94aeb73f1471febe0551aeefa5ad8eb6830044e2936250481bfdfa55ab603`
-- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `406640` bytes free.
+- Size: `1036928` bytes (`0xFD280`)
+- SHA-256: `1321f873bab2cdad58e130682e08132ff93f321fa8912c8a33016e4c4ae21696`
+- ESP image validation hash: `87ead6fc627350f77288f8d7a8205822a6aead18c822be12e0974ae414e2b4cc`
+- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `404864` bytes free.
+
+## Changes in 1.1.4 / Thay đổi trong 1.1.4
+
+- Louder sounds: notes below 2.5 kHz are raised by octaves into the buzzer's loud band (~4 kHz).
+  Âm thanh to hơn: nốt dưới 2,5 kHz được nâng quãng tám lên vùng loa kêu to (~4 kHz).
+- Touch keys: GPIO18 is sampled with the internal pull-up so the ZCL01M selects I2C touch.
+  Phím cảm ứng: đọc GPIO18 có kéo lên để ZCL01M chọn đúng kiểu I2C.
+
+## Changes in 1.1.3 / Thay đổi trong 1.1.3
+
+- Web page: touch-key raw codes and a speaker frequency test (diagnostics).
+  Trang web: hiện mã phím cảm ứng thô và thử loa theo tần số (chẩn đoán).
+
+## Changes in 1.1.2 / Thay đổi trong 1.1.2
+
+- Cold mains power-up: wait up to 10 s for the power board before latching E09 (BOOT I2C).
+  Bật điện từ trạng thái tắt hẳn: chờ bo công suất tối đa 10 giây rồi mới báo E09.
 
 ## Changes in 1.1.1 / Thay đổi trong 1.1.1
 

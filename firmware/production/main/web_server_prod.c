@@ -21,6 +21,8 @@
 #include "settings.h"
 #include "sound.h"
 #include "telemetry.h"
+#include "ui_inputs.h"
+#include "ui_outputs.h"
 
 #define BODY_MAX 768
 /* Worst-case component JSON is ~2.6 KiB (cooker) and ~4.2 KiB (power board)
@@ -75,6 +77,10 @@ static const char PAGE[] =
 "<button onclick=saveMqtt()>Lưu MQTT</button><p id=mstat class=muted></p></section>"
 "<section><h2>Cập nhật firmware</h2><p id=otainfo class=muted></p><input id=otafile type=file accept='.bin'>"
 "<button onclick=ota()>Cập nhật</button><p id=otamsg class=muted>Chỉ cập nhật khi bếp đang nghỉ. Không rút điện khi đang cập nhật.</p></section></div>"
+"<div class=grid><section><h2>Thử loa</h2><p class=muted>Bấm từng nút, nghe tần số nào to nhất.</p>"
+"<button onclick=beep(1800)>1800 Hz</button><button onclick=beep(2300)>2300 Hz</button><button onclick=beep(2700)>2700 Hz</button>"
+"<button onclick=beep(3100)>3100 Hz</button><button onclick=beep(3500)>3500 Hz</button><button onclick=beep(4000)>4000 Hz</button><button onclick=beep(4500)>4500 Hz</button></section>"
+"<section><h2>Phím cảm ứng</h2><p class=muted>Chạm lần lượt từng phím trên bếp, mã sẽ hiện ở đây.</p><p id=touchinfo></p></section></div>"
 "<section><h2>Cài sẵn (5 bước)</h2><label>Số <input id=pindex type=number min=1 max=5 value=1 onchange=showProfile()></label>"
 "<label>Tên <input id=pname maxlength=11 value='PROFILE 1'></label>"
 "<div class=stage><b>Bước 1</b><label>Chế độ <select id=pmode1><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear1 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp1 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime1 type=number min=0 max=300 value=0></label></div>"
@@ -90,6 +96,7 @@ static const char PAGE[] =
 "async function wifi(){try{await req('/api/wifi',{method:'POST',body:enc({ssid:ssid.value,password:wpass.value})});alert('Đã lưu')}catch(e){alert(e)}}"
 "async function saveSettings(){try{await req('/api/settings',{method:'POST',body:enc({language:lang.value,sound:+sound.checked,context:+context.checked,igbt:+igbt.checked,r21:+r21.checked,bad_i2c:+badi2c.checked,timer_screen:+tscreen.checked,cook_screen:+cookscreen.checked,sleep_clock:+sclock.checked,sleep:sleep.value,oled:oled.value,timezone:timezone.value})});alert('Đã lưu')}catch(e){alert(e)}}"
 "async function saveProfile(){try{let o={index:pindex.value-1,name:pname.value};for(let i=1;i<=5;i++){o['mode'+i]=el('pmode'+i).value;o['gear'+i]=el('pgear'+i).value;o['temp'+i]=el('ptemp'+i).value;o['time'+i]=el('ptime'+i).value}await req('/api/profile',{method:'POST',body:enc(o)});alert('Đã lưu')}catch(e){alert(e)}}"
+"async function beep(hz){try{await req('/api/beep',{method:'POST',body:enc({hz:hz,ms:500})})}catch(e){alert(e)}}"
 "async function saveMqtt(){try{await req('/api/mqtt',{method:'POST',body:enc({uri:muri.value,user:muser.value,password:mpass.value})});mpass.value='';alert('Đã lưu')}catch(e){alert(e)}}"
 "let last=null;async function ota(){let f=otafile.files[0];if(!f){alert('Chọn file zcl01m_firmware.bin');return}"
 "if(last&&last.ota.target_is_stock&&!confirm('Lần cập nhật này sẽ GHI ĐÈ firmware gốc Xiaomi trong bếp (vùng '+last.ota.target+'). Muốn quay lại bản gốc phải nạp bản sao lưu qua dây. Tiếp tục?'))return;"
@@ -99,6 +106,7 @@ static const char PAGE[] =
 "async function poll(){try{let j=await req('/api/status');last=j;status.textContent=JSON.stringify(j,null,2);"
 "mstat.textContent=!j.mqtt.configured?'Chưa cài đặt':(j.mqtt.connected?'Đã kết nối '+j.mqtt.uri:'Chưa kết nối được '+j.mqtt.uri);"
 "otainfo.textContent='Đang chạy '+j.firmware+' ('+j.ota.running+'). Bản cập nhật sẽ ghi vào '+j.ota.target+(j.ota.target_is_stock?' – đang chứa firmware gốc Xiaomi':(j.ota.target_app?' – đang chứa '+j.ota.target_app+' '+j.ota.target_version:''));"
+"touchinfo.textContent='Kiểu '+j.touch.transport+' · mã hiện tại '+j.touch.last_raw+' (0x'+j.touch.last_raw.toString(16)+') · đã thấy ['+j.touch.seen.map(v=>'0x'+v.toString(16)).join(', ')+'] · lỗi '+j.touch.errors;"
 "if(!loaded){muri.value=j.mqtt.uri;muser.value=j.mqtt.user}net.textContent=!j.network.enabled?'Wi-Fi TẮT':(j.network.sta_connected?'LAN '+j.network.ip:'Điểm phát cài đặt '+j.network.ap_ssid);profiles=j.profiles;if(!loaded){lang.value=j.settings.language;sound.checked=j.settings.sound;context.checked=j.settings.context;igbt.checked=j.settings.igbt;r21.checked=j.settings.r21;badi2c.checked=j.settings.bad_i2c;tscreen.checked=j.settings.timer_screen;cookscreen.checked=j.settings.cook_screen;sclock.checked=j.settings.sleep_clock;sleep.value=j.settings.sleep;oled.value=j.settings.oled;timezone.value=j.settings.timezone;showProfile();loaded=true}setTimeout(poll,1000)}catch(e){if(String(e.message).includes('login required')){auth.hidden=false;app.hidden=true;net.textContent='Cần đăng nhập'}else{net.textContent='Lỗi trạng thái: '+e.message;setTimeout(poll,2000)}}}poll();</script></html>";
 
 static void random_hex(char output[33])
@@ -332,15 +340,27 @@ static esp_err_t status_handler(httpd_req_t *req)
     json_safe(mqtt_user);
     ota_prod_info_t ota;
     ota_prod_get_info(&ota);
-    char mqtt_ota[512];
+    ui_touch_diag_t touch;
+    ui_inputs_touch_diag(&touch);
+    char touch_seen[160] = "";
+    size_t seen_used = 0;
+    for (unsigned value = 0; value < 256 && seen_used + 6 < sizeof(touch_seen); ++value) {
+        if (!(touch.seen[value >> 5] & (1UL << (value & 31U)))) continue;
+        seen_used += (size_t)snprintf(touch_seen + seen_used, sizeof(touch_seen) - seen_used,
+                                      "%s%u", seen_used ? "," : "", value);
+    }
+    char mqtt_ota[768];
     snprintf(mqtt_ota, sizeof(mqtt_ota),
              "\"mqtt\":{\"configured\":%s,\"connected\":%s,\"uri\":\"%s\",\"user\":\"%s\"},"
              "\"ota\":{\"running\":\"%s\",\"target\":\"%s\",\"target_app\":\"%s\","
-             "\"target_version\":\"%s\",\"target_is_stock\":%s,\"busy\":%s},",
+             "\"target_version\":\"%s\",\"target_is_stock\":%s,\"busy\":%s},"
+             "\"touch\":{\"transport\":\"%s\",\"last_raw\":%u,\"reads\":%" PRIu32
+             ",\"errors\":%" PRIu32 ",\"seen\":[%s]},",
              mqtt_configured ? "true" : "false", mqtt_prod_connected() ? "true" : "false",
              mqtt_uri, mqtt_user, ota.running_slot, ota.target_slot, ota.target_app,
              ota.target_version, ota.target_is_stock ? "true" : "false",
-             ota.busy ? "true" : "false");
+             ota.busy ? "true" : "false", touch.transport, touch.last_raw, touch.reads,
+             touch.errors, touch_seen);
     const int response_length = snprintf(buffers->response, sizeof(buffers->response),
              "{\"firmware\":\"%s\",\"cooker\":%s,\"powerboard\":%s,"
              "\"network\":{\"enabled\":%s,\"sta_connected\":%s,\"ip\":\"%s\","
@@ -512,7 +532,23 @@ static esp_err_t ota_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Speaker test: one short tone, no effect on cooking. */
+static esp_err_t beep_handler(httpd_req_t *req)
+{
+    if (!csrf_authorized(req)) return error(req, "403 Forbidden", "auth/csrf");
+    char body[BODY_MAX];
+    if (receive_body(req, body) != ESP_OK) return error(req, "400 Bad Request", "body");
+    const int hz = form_int(body, "hz", 0);
+    const int ms = form_int(body, "ms", 400);
+    if (hz < 500 || hz > 6000 || ms < 50 || ms > 1000)
+        return error(req, "400 Bad Request", "hz 500..6000, ms 50..1000");
+    const esp_err_t err = ui_buzzer_chirp_duty((unsigned)hz, (unsigned)ms, 500U);
+    return err == ESP_OK ? json(req, "{\"ok\":true}") :
+           error(req, "500 Internal Server Error", esp_err_to_name(err));
+}
+
 static const httpd_uri_t ROUTES[] = {
+    {.uri = "/api/beep", .method = HTTP_POST, .handler = beep_handler},
     {.uri = "/api/mqtt", .method = HTTP_POST, .handler = mqtt_handler},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = ota_handler},
     {.uri = "/", .method = HTTP_GET, .handler = root_handler},

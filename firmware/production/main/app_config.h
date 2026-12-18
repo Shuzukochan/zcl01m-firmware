@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #ifndef MCL02M_FIRMWARE_VERSION
-#define MCL02M_FIRMWARE_VERSION "1.1.1"
+#define MCL02M_FIRMWARE_VERSION "1.1.4"
 #endif
 
 #define COOKER_MAX_GEAR                 99U

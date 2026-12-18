@@ -238,6 +238,8 @@ Start timeout (`EST`) and stops.
 | TEMPERATURE mode on R28 = 01 boards | **not yet validated** – use POWER mode |
 | Home Assistant (MQTT) | tested: discovery, live values, reconnect after update |
 | Updates over Wi-Fi (OTA) | tested: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
+| Cold mains power-up | tested: no E09 since 1.1.2 |
+| Touch keys TIMER / MENU (I²C, codes `0x12` / `0x13`) | tested: TIMER opens the timer, MENU cancels to the home screen |
 
 ### License
 
@@ -459,6 +461,8 @@ suất, bếp vẫn báo lỗi hết thời gian khởi động (`EST`) và tự
 | Chế độ NHIỆT ĐỘ trên bo R28 = 01 | **chưa kiểm chứng** – hãy dùng chế độ CÔNG SUẤT |
 | Home Assistant (MQTT) | đã thử: tự nhận thiết bị, số liệu trực tiếp, tự kết nối lại sau cập nhật |
 | Cập nhật qua Wi-Fi (OTA) | đã thử: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
+| Cắm điện lại từ trạng thái tắt hẳn | đã thử: hết lỗi E09 từ bản 1.1.2 |
+| Phím cảm ứng TIMER / MENU (I²C, mã `0x12` / `0x13`) | đã thử: TIMER mở hẹn giờ, MENU huỷ về màn hình chính |
 
 ### Giấy phép
 

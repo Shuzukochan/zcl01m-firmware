@@ -6,6 +6,14 @@
 #define MCL02M_POWER_TEST_BUILD 1
 #endif
 
+/* Cold power-up: wait for the power board MCU before latching BOOT I2C. */
+#ifndef MCL02M_BOOT_I2C_WAIT_MS
+#define MCL02M_BOOT_I2C_WAIT_MS 10000U
+#endif
+#ifndef MCL02M_BOOT_I2C_RETRY_MS
+#define MCL02M_BOOT_I2C_RETRY_MS 250U
+#endif
+
 /* Hard limits for the dedicated bring-up image, not production defaults. */
 #ifndef MCL02M_MAX_GEAR
 #define MCL02M_MAX_GEAR 99U

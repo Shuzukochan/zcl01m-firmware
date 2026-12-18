@@ -1560,8 +1560,28 @@ static void control_task(void *arg)
 {
     (void)arg;
     const esp_err_t watchdog = esp_task_wdt_add(NULL);
-    esp_err_t boot_stop = send_stop_sequence(NULL, NULL);
-    esp_err_t startup = startup_probe();
+    /*
+     * After a cold mains power-up both boards start together and the power
+     * board MCU can need a few seconds before it answers on I2C. Keep the
+     * output in Stop and retry the boot sequence for up to
+     * MCL02M_BOOT_I2C_WAIT_MS before latching "BOOT I2C". No heat request is
+     * possible while the state is still BOOT.
+     */
+    esp_err_t boot_stop = ESP_FAIL;
+    esp_err_t startup = ESP_FAIL;
+    const int64_t boot_deadline_us = esp_timer_get_time() +
+                                     (int64_t)MCL02M_BOOT_I2C_WAIT_MS * 1000;
+    unsigned boot_attempts = 0;
+    do {
+        ++boot_attempts;
+        boot_stop = send_stop_sequence(NULL, NULL);
+        startup = boot_stop == ESP_OK ? startup_probe() : boot_stop;
+        if (watchdog == ESP_OK) esp_task_wdt_reset();
+        if (boot_stop == ESP_OK && startup == ESP_OK) break;
+        vTaskDelay(pdMS_TO_TICKS(MCL02M_BOOT_I2C_RETRY_MS));
+    } while (esp_timer_get_time() < boot_deadline_us);
+    ESP_LOGW(TAG, "boot I2C %s after %u attempt(s)",
+             boot_stop == ESP_OK && startup == ESP_OK ? "ready" : "FAILED", boot_attempts);
     xSemaphoreTake(s_status_lock, portMAX_DELAY);
     if (watchdog == ESP_OK && boot_stop == ESP_OK && startup == ESP_OK) {
         s_status.state = PB_STATE_STOPPED;

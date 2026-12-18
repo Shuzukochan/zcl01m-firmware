@@ -36,6 +36,12 @@ typedef enum {
 static touch_transport_t s_touch_transport;
 static uint8_t s_touch_uart_last_raw = 0xff;
 
+/* Diagnostics only; written by the input task, read by the web server. */
+static volatile uint8_t s_diag_last_raw = 0xff;
+static volatile uint32_t s_diag_reads;
+static volatile uint32_t s_diag_errors;
+static volatile uint32_t s_diag_seen[8];
+
 typedef enum {
     TOUCH_NONE,
     TOUCH_A,
@@ -154,10 +160,16 @@ static esp_err_t touch_uart_init(void)
 
 static esp_err_t touch_init(void)
 {
+    /*
+     * The internal pull-up lets an unconnected GPIO18 read HIGH (I2C). On the
+     * ZCL01M the line is not pulled down by hardware: without the pull-up it
+     * floated LOW, UART was selected and the I2C touch keys were never read.
+     * A UART-variant panel drives the line LOW and still reads LOW.
+     */
     gpio_config_t strap_config = {
         .pin_bit_mask = 1ULL << PIN_TOUCH_SCL,
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
@@ -165,7 +177,7 @@ static esp_err_t touch_init(void)
     if (err != ESP_OK) return err;
 
     /* The stock app samples GPIO18: LOW selects UART1, HIGH selects I2C1. */
-    vTaskDelay(pdMS_TO_TICKS(2));
+    vTaskDelay(pdMS_TO_TICKS(5));
     const int strap = gpio_get_level(PIN_TOUCH_SCL);
     s_touch_transport = strap == 0 ? TOUCH_TRANSPORT_UART : TOUCH_TRANSPORT_I2C;
     telemetry_emitf("{\"t_ms\":%lld,\"type\":\"touch_transport\","
@@ -340,6 +352,9 @@ static void input_task(void *arg)
             next_touch_us = now_us + (uart ? 2000 : (touch_error_count == 0 ? 20000 : 1000000));
             const esp_err_t err = touch_read(&touch_raw);
             if (err == ESP_OK) {
+                s_diag_last_raw = touch_raw;
+                s_diag_reads = s_diag_reads + 1U;
+                s_diag_seen[touch_raw >> 5] |= 1UL << (touch_raw & 31U);
                 touch_error_count = 0;
                 const touch_state_t decoded = decode_touch(touch_raw);
                 if (decoded != touch_candidate) {
@@ -373,6 +388,7 @@ static void input_task(void *arg)
 #endif
                 }
             } else if (!(uart && err == ESP_ERR_NOT_FOUND)) {
+                s_diag_errors = s_diag_errors + 1U;
                 touch_error_count++;
                 if (touch_error_count == 1 || (touch_error_count % 10) == 0) {
                     telemetry_emitf("{\"t_ms\":%lld,\"type\":\"touch_error\","
@@ -385,6 +401,16 @@ static void input_task(void *arg)
 
         vTaskDelay(pdMS_TO_TICKS(1));
     }
+}
+
+void ui_inputs_touch_diag(ui_touch_diag_t *diag)
+{
+    if (diag == NULL) return;
+    diag->transport = touch_transport_name();
+    diag->last_raw = s_diag_last_raw;
+    diag->reads = s_diag_reads;
+    diag->errors = s_diag_errors;
+    for (unsigned i = 0; i < 8; ++i) diag->seen[i] = s_diag_seen[i];
 }
 
 esp_err_t ui_inputs_init(void)

@@ -72,11 +72,25 @@ static bool wait_interruptible(unsigned milliseconds, const sound_request_t *req
     return request_valid(request);
 }
 
+/*
+ * The ZCL01M piezo buzzer is loudest around 4 kHz (measured on the cooker:
+ * 4000 Hz loudest of 1800-4500 Hz). Notes below SOUND_LOUD_MIN_HZ are raised by
+ * whole octaves into the loud band, which keeps every note's pitch class and
+ * the melodies recognisable.
+ */
+#define SOUND_LOUD_MIN_HZ 2500U
+
+static unsigned loud_frequency(unsigned hz)
+{
+    while (hz != 0 && hz < SOUND_LOUD_MIN_HZ) hz *= 2U;
+    return hz;
+}
+
 static bool note_duty(unsigned hz, unsigned ms, unsigned pause_ms,
                       unsigned duty_permille, const sound_request_t *request)
 {
     if (!request_valid(request)) return false;
-    ui_buzzer_chirp_duty(hz, ms > 1000 ? 1000 : ms, duty_permille);
+    ui_buzzer_chirp_duty(loud_frequency(hz), ms > 1000 ? 1000 : ms, duty_permille);
     if (!wait_interruptible(ms, request)) return false;
     ui_buzzer_stop();
     return wait_interruptible(pause_ms, request);

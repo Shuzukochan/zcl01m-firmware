@@ -27,3 +27,14 @@ typedef struct {
 
 esp_err_t ui_inputs_init(void);
 bool ui_inputs_get_event(ui_input_event_t *event, TickType_t wait_ticks);
+
+/* Touch-panel diagnostics for the web status page. */
+typedef struct {
+    const char *transport;   /* "i2c", "uart" or "none" */
+    uint8_t last_raw;        /* last byte read from the touch controller */
+    uint32_t reads;
+    uint32_t errors;
+    uint32_t seen[8];        /* bitmap of every raw value seen since boot */
+} ui_touch_diag_t;
+
+void ui_inputs_touch_diag(ui_touch_diag_t *diag);
