@@ -343,7 +343,8 @@ def main() -> int:
             "s_status.feedback_sequence > s_transition_feedback_baseline" in power and
             "transition_r20_compatible" in power and
             "r26 == 0x01 || r26 == 0x02" in power and
-            "command_0d == PB_ACTIVE_ZERO_0D && command_00 == 0" in power and
+            "zero_command && command_0d == PB_ZERO_OUTPUT_0D" in power and
+            "command_00 == 0 && command_0c == 0" in power and
             "command_0d == topology_for_gear(transition_requested_gear)" in power and
             "s_status.transmitted_gear = command_0c" in power and
             "s_status.confirmation_inferred = true" in power and
@@ -430,7 +431,7 @@ def main() -> int:
             "manual Pause uses active zero and performs a full Stop after two hours")
     require("stage->gear > COOKER_MAX_GEAR" in settings and
             "stage->mode == COOK_MODE_POWER && stage->gear == 0" not in settings and
-            web.count("min=0 max=99") == 5 and "gear < 0 || gear > 99" in web,
+            "gear < 0 || gear > 99" in web,
             "timed POWER profile stages accept gear zero as a wait stage")
     require('\\"cmd_0d\\":%u' in power and '\\"active_zero_entries\\":%' in power and
             '\\"active_zero_enabled\\":%s' in power and '\\"active_zero\\":%s' in engine and
@@ -640,6 +641,12 @@ def main() -> int:
             "event->type == UI_INPUT_TOUCH_B_PRESSED" in ui and
             "cancel_action();" in ui and "sound_play(SOUND_UI_CLICK);" in ui,
             "physical Cancel/Timer mapping is correct and Cancel has a click")
+    menu_body = ui[ui.find("static void menu_action"):ui.find("static void input_event")]
+    require(menu_body and "cooking_stop(" not in menu_body and
+            "cooking_start(" not in menu_body and "cooking_pause_resume(" not in menu_body and
+            "cooking_set_" not in menu_body and "case COOK_STATE_COOKING:" in menu_body and
+            "if (event->type == UI_INPUT_TOUCH_BOTH_PRESSED) {\n            cancel_action();" in ui,
+            "MENU only opens the menu and never stops or changes heating; both keys still cancel")
     require("display_prod_set_info_overlay" in ui and "ui_oled_show_info" in display and
             all(label in outputs for label in ('"VOLT"', '"NTC"', '"IGBT"')) and
             "oled_draw_info_line(0" in outputs and "oled_draw_info_line(16" in outputs and
@@ -919,10 +926,9 @@ def main() -> int:
             "web status exposes read-only power/I2C diagnostics")
     require("<img" not in web and "<script src" not in web and "https://" not in web,
             "web UI is self-contained and contains no pictures or external assets")
-    require("#settings label{display:block" in web and web.count("class=stage") == 5 and
-            web.count("min=40 max=190") == 5 and
-            all(f"id=ptime{i}" in web for i in range(1, 6)),
-            "web settings are one-per-line and Profiles expose five timed 40..190 C cells")
+    require("#settings label{display:block" in web and "class=stage" not in web and
+            "saveProfile" not in web,
+            "web settings are one-per-line; the preset editor was removed (owner choice)")
     require("id=cookscreen" in web and "cook_screen:+cookscreen.checked" in web and
             '\\"cook_screen\\":%s' in web and "settings.keep_oled_on_while_cooking" in web,
             "web settings persist and report the cooking-screen OLED preference")

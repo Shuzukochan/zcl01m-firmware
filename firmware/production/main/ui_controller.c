@@ -22,6 +22,12 @@
 
 #define LINE_BYTES 32
 #define HOME_ITEMS 7
+/* ZCL01M: one flat menu. POWER (0) is the default screen and MENU toggles
+ * back to it, the TIMER key covers timing, so POWER, START (4) and the SETUP
+ * submenu (5) are not listed; the setup items follow the remaining home items
+ * as indexes HOME_ITEMS + setting. */
+#define HOME_START_ITEM 4U
+#define HOME_SETUP_ITEM 5U
 #if COOKER_I2C_DEBUG_DISPLAY_ENABLED
 #define SETTING_ITEMS 16
 #define SETTING_R21_DEBUG_INDEX 10U
@@ -113,14 +119,38 @@ static void reset_encoder_acceleration(void)
 
 static void remember_primary_wake_selection(void)
 {
-    s_wake_selection = (s_view == VIEW_TEMPERATURE ||
-                        (s_view == VIEW_HOME && s_selection == 1U)) ? 1U : 0U;
+    /* T°C is now the first home-menu item, so merely resting on it in the
+     * menu must not turn the next wake away from the POWER screen. */
+    s_wake_selection = s_view == VIEW_TEMPERATURE ? 1U : 0U;
+}
+
+/*
+ * ZCL01M: waking up lands directly on the POWER screen at gear 0, so cooking
+ * is "turn the knob, press the centre button". Temperature users keep their
+ * previous wake selection. The wake intent is processed first so the engine
+ * leaves SLEEP (and plays its wake sound) before POWER mode is selected.
+ */
+static bool open_power_ready(void)
+{
+    cooker_snapshot_t status;
+    for (unsigned waited = 0; waited < 300; waited += 10) {
+        cooking_engine_get_snapshot(&status);
+        if (status.state != COOK_STATE_SLEEP) break;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (cooking_set_mode(COOK_MODE_POWER) != ESP_OK) return false;
+    cooking_set_power(0);
+    reset_encoder_acceleration();
+    s_selection = 0;
+    s_view = VIEW_POWER;
+    return true;
 }
 
 static void restore_primary_wake_selection(void)
 {
     s_selection = s_wake_selection;
     s_view = VIEW_HOME;
+    if (s_wake_selection == 0U) open_power_ready();
 }
 
 static bool run_visible_state(cook_state_t state)
@@ -248,6 +278,80 @@ static const char *setting_name_second(unsigned item, app_language_t language)
     }
 }
 
+/* ZCL01M: debug readouts stay reachable from the web page only. */
+static bool setting_hidden(unsigned item)
+{
+    if (item == 3U) return true; /* IGBT T°C */
+    if (item == SETTING_R21_DEBUG_INDEX) return true;
+    if (item == SETTING_BAD_I2C_COUNT_INDEX) return true;
+#if COOKER_I2C_DEBUG_DISPLAY_ENABLED
+    if (item == SETTING_I2C_DEBUG_INDEX) return true;
+#endif
+    return false;
+}
+
+static unsigned setting_step(unsigned item, int step)
+{
+    int next = (int)item;
+    do {
+        next += step > 0 ? 1 : -1;
+        if (next < 0 || next >= SETTING_ITEMS) return item;
+    } while (setting_hidden((unsigned)next));
+    return (unsigned)next;
+}
+
+static unsigned setting_position(unsigned item, unsigned *count)
+{
+    unsigned position = 0, visible = 0;
+    for (unsigned i = 0; i < SETTING_ITEMS; ++i) {
+        if (setting_hidden(i)) continue;
+        ++visible;
+        if (i <= item) position = visible;
+    }
+    *count = visible;
+    return position;
+}
+
+#define MENU_ITEMS (HOME_ITEMS + SETTING_ITEMS)
+
+static bool menu_visible(unsigned item)
+{
+    if (item >= MENU_ITEMS) return false;
+    /* Everything the web page can change lives there. The cooker keeps only
+     * what must work at the cooker itself: T°C (it starts heating),
+     * Wi-Fi (to recover the web page) and factory reset. */
+    if (item >= HOME_ITEMS) {
+        const unsigned setting = item - HOME_ITEMS;
+        return setting == SETTING_WIFI_INDEX || setting == SETTING_FACTORY_INDEX;
+    }
+    return item == 1U; /* presets were removed at the owner's request */
+}
+
+static unsigned menu_first(void)
+{
+    for (unsigned i = 0; i < MENU_ITEMS; ++i)
+        if (menu_visible(i)) return i;
+    return 1U;
+}
+
+static unsigned menu_step(unsigned item, int step)
+{
+    int next = (int)item;
+    do {
+        next += step > 0 ? 1 : -1;
+        if (next < 0 || next >= (int)MENU_ITEMS) return item;
+    } while (!menu_visible((unsigned)next));
+    return (unsigned)next;
+}
+
+static unsigned menu_position(unsigned item)
+{
+    unsigned position = 0;
+    for (unsigned i = 0; i <= item && i < MENU_ITEMS; ++i)
+        if (menu_visible(i)) ++position;
+    return position == 0 ? 1U : position;
+}
+
 static bool setting_is_toggle(unsigned item)
 {
     if (item >= 1U && item <= 6U) return true;
@@ -356,6 +460,14 @@ static void render(void)
 
     switch (s_view) {
     case VIEW_HOME: {
+        if (!menu_visible(s_selection)) s_selection = menu_first();
+        if (s_selection >= HOME_ITEMS) {
+            const unsigned item = s_selection - HOME_ITEMS;
+            display_prod_set_menu_overlay(menu_position(s_selection),
+                                          setting_name(item, lang),
+                                          setting_name_second(item, lang));
+            return;
+        }
         const char *subtitle = home_subtitle(s_selection, lang);
         if (s_selection == 6) {
             const time_t now = time(NULL);
@@ -368,7 +480,8 @@ static void render(void)
             }
             subtitle = l0;
         }
-        display_prod_set_menu_overlay(s_selection + 1, home_name(s_selection, lang),
+        display_prod_set_menu_overlay(menu_position(s_selection),
+                                      home_name(s_selection, lang),
                                       subtitle);
         return;
     }
@@ -386,7 +499,14 @@ static void render(void)
             if (status.readings_valid) snprintf(right, sizeof(right), "T%u°", status.bottom_c);
             else strlcpy(right, "T--", sizeof(right));
         }
-        snprintf(l1, sizeof(l1), "%u", status.selected_gear);
+        /* Like the stock firmware: a gear that is selected but not cooking yet
+         * blinks; it turns steady once the centre key starts the cook. It also
+         * stays steady briefly while the knob is moving so the value is legible. */
+        const bool armed_only = !run_visible_state(status.state);
+        const bool recently_turned =
+            esp_timer_get_time() - s_last_input_us < 1500000LL;
+        if (!armed_only || recently_turned || blink_on)
+            snprintf(l1, sizeof(l1), "%u", status.selected_gear);
         display_prod_set_focus_overlay("", right, l1, false, "");
         return;
     }
@@ -404,7 +524,11 @@ static void render(void)
         snprintf(l0, sizeof(l0), "%s", tr(lang, "SETTINGS", "НАСТРОЙКИ", "设置"));
         snprintf(l1, sizeof(l1), ">%s", setting_name(s_setting, lang));
         snprintf(l2, sizeof(l2), "%s", setting_name_second(s_setting, lang));
-        snprintf(l4, sizeof(l4), "%u/%u", s_setting + 1, SETTING_ITEMS);
+        {
+            unsigned visible = 0;
+            const unsigned position = setting_position(s_setting, &visible);
+            snprintf(l4, sizeof(l4), "%u/%u", position, visible);
+        }
         break;
     case VIEW_SETTING_VALUE:
         snprintf(l0, sizeof(l0), "%s", setting_name(s_setting, lang));
@@ -758,13 +882,30 @@ static void save_setting(void)
     const esp_err_t err = settings_update(&settings);
     if (err != ESP_OK) {
         sound_play(SOUND_WARNING);
-        s_view = VIEW_SETTINGS;
+        s_view = VIEW_HOME;
         return;
     }
     sound_set_enabled(settings.sound_enabled);
     if (s_setting == 9) network_prod_apply_timezone();
-    s_view = VIEW_SETTINGS;
+    s_view = VIEW_HOME;
     display_prod_show_confirm();
+}
+
+static void open_setting_item(void)
+{
+    if (s_setting == SETTING_WIFI_INDEX) {
+        network_status_t network = {0};
+        network_prod_get_status(&network);
+        s_wifi_selection = 0;
+        s_view = VIEW_WIFI_MENU;
+        if (network.sta_connected) display_prod_show_wifi_present();
+    } else if (s_setting == SETTING_FIRMWARE_VERSION_INDEX) {
+        s_view = VIEW_FIRMWARE_VERSION;
+    } else if (s_setting == SETTING_FACTORY_INDEX) {
+        s_view = VIEW_FACTORY_CONFIRM;
+    } else {
+        open_setting_value();
+    }
 }
 
 static bool toggle_wifi(void)
@@ -795,7 +936,10 @@ static void encoder_event(const ui_input_event_t *event)
         (s_view == VIEW_PROFILES || s_view == VIEW_PROFILE_READY))
         return;
     switch (s_view) {
-    case VIEW_HOME: s_selection = (unsigned)clamp((int)s_selection + (step > 0 ? 1 : -1), 0, HOME_ITEMS - 1); break;
+    case VIEW_HOME:
+        if (!menu_visible(s_selection)) s_selection = menu_first();
+        else s_selection = menu_step(s_selection, step);
+        break;
     case VIEW_POWER: cooking_set_power(clamp((int)status.selected_gear + step, 0, 99)); break;
     case VIEW_TEMPERATURE: {
         s_temperature_edit_value = (unsigned)clamp((int)s_temperature_edit_value + step,
@@ -808,7 +952,7 @@ static void encoder_event(const ui_input_event_t *event)
                                              TEMPERATURE_EDIT_TIMEOUT_US;
         break;
     }
-    case VIEW_SETTINGS: s_setting = (unsigned)clamp((int)s_setting + (step > 0 ? 1 : -1), 0, SETTING_ITEMS - 1); break;
+    case VIEW_SETTINGS: s_setting = setting_step(s_setting, step); break;
     case VIEW_SETTING_VALUE:
         if (s_setting == 0)
             s_setting_value = clamp(s_setting_value + (step > 0 ? 1 : -1),
@@ -896,6 +1040,12 @@ static void central_short(void)
     }
     switch (s_view) {
     case VIEW_HOME:
+        if (!menu_visible(s_selection)) s_selection = menu_first();
+        if (s_selection >= HOME_ITEMS) {
+            s_setting = s_selection - HOME_ITEMS;
+            open_setting_item();
+            break;
+        }
         if (s_selection == 0) {
             if (cooking_set_mode(COOK_MODE_POWER) == ESP_OK)
                 s_view = VIEW_POWER;
@@ -914,7 +1064,7 @@ static void central_short(void)
         else if (s_selection == 2) s_view = VIEW_PROFILES;
         else if (s_selection == 3) s_view = VIEW_READINGS;
         else if (s_selection == 4) { s_start_selection = 0; s_view = VIEW_START_MENU; }
-        else if (s_selection == 5) { s_view = VIEW_SETTINGS; s_setting = 0; }
+        else if (s_selection == 5) { s_view = VIEW_SETTINGS; s_setting = 0; /* unreachable: SETUP not listed */ }
         else open_clock_editor(VIEW_HOME);
         break;
     case VIEW_START_MENU:
@@ -936,21 +1086,12 @@ static void central_short(void)
         break;
     case VIEW_POWER:
     case VIEW_TEMPERATURE:
-        if (cooking_start() != ESP_OK) sound_play(SOUND_WARNING);
+        /* Gear 0 is the wake default: turn the knob before starting. */
+        if (s_view == VIEW_POWER && status.selected_gear == 0) sound_play(SOUND_WARNING);
+        else if (cooking_start() != ESP_OK) sound_play(SOUND_WARNING);
         break;
     case VIEW_SETTINGS:
-        if (s_setting == SETTING_WIFI_INDEX) {
-            network_status_t network = {0};
-            network_prod_get_status(&network);
-            s_wifi_selection = 0;
-            s_view = VIEW_WIFI_MENU;
-            if (network.sta_connected) display_prod_show_wifi_present();
-        } else if (s_setting == SETTING_FIRMWARE_VERSION_INDEX) {
-            s_view = VIEW_FIRMWARE_VERSION;
-        } else if (s_setting == SETTING_FACTORY_INDEX) {
-            s_view = VIEW_FACTORY_CONFIRM;
-        }
-        else open_setting_value();
+        open_setting_item();
         break;
     case VIEW_SETTING_VALUE: save_setting(); break;
     case VIEW_TIMER_SECONDS:
@@ -1034,7 +1175,7 @@ static void central_short(void)
         s_view = VIEW_WIFI_MENU;
         break;
     case VIEW_FIRMWARE_VERSION:
-        s_view = VIEW_SETTINGS;
+        s_view = VIEW_HOME;
         break;
     case VIEW_FACTORY_CONFIRM:
         sound_play(SOUND_WARNING);
@@ -1120,6 +1261,44 @@ static void cancel_action(void)
     display_prod_show_cancel();
 }
 
+/*
+ * MENU key (touch A on the ZCL01M): opens the home menu like the stock
+ * firmware. It never stops, pauses or changes heating; while a session is
+ * active it only warns. Cancel stays on a long centre press and on touching
+ * both keys together.
+ */
+static void menu_action(void)
+{
+    cooker_snapshot_t status;
+    cooking_engine_get_snapshot(&status);
+    switch (status.state) {
+    case COOK_STATE_STARTING:
+    case COOK_STATE_COOKING:
+    case COOK_STATE_PAUSED:
+    case COOK_STATE_NO_PAN:
+    case COOK_STATE_STOPPING:
+    case COOK_STATE_DELAYED:
+        sound_play(SOUND_WARNING);
+        return;
+    case COOK_STATE_FAULT:
+    case COOK_STATE_COMPLETE:
+        cooking_acknowledge();
+        break;
+    default:
+        break;
+    }
+    sound_cancel(SOUND_WAKE);
+    s_temperature_edit_deadline_us = 0;
+    s_timer_editing = false;
+    /* Second press while the home menu is open returns to the POWER screen. */
+    if (s_view == VIEW_HOME && open_power_ready()) {
+        sound_play(SOUND_UI_CLICK);
+        return;
+    }
+    s_view = VIEW_HOME;
+    sound_play(SOUND_UI_CLICK);
+}
+
 static void input_event(const ui_input_event_t *event)
 {
     const int64_t now = esp_timer_get_time();
@@ -1176,9 +1355,13 @@ static void input_event(const ui_input_event_t *event)
             restore_primary_wake_selection();
             return;
         }
-        cancel_action();
+        if (event->type == UI_INPUT_TOUCH_BOTH_PRESSED) {
+            cancel_action();
+            sound_play(SOUND_UI_CLICK);
+        } else {
+            menu_action();
+        }
         display_prod_activity();
-        sound_play(SOUND_UI_CLICK);
         return;
     }
     if (event->type == UI_INPUT_MAIN_PRESSED && !display_prod_is_awake()) {
@@ -1229,12 +1412,32 @@ static void ui_task(void *arg)
     (void)arg;
     s_last_input_us = esp_timer_get_time();
     s_view = VIEW_HOME;
+    bool boot_view_ready = false;
+    cook_state_t previous_state = COOK_STATE_IDLE;
     for (;;) {
         ui_input_event_t event;
         if (ui_inputs_get_event(&event, pdMS_TO_TICKS(100))) input_event(&event);
         cooker_snapshot_t status;
         app_settings_t settings;
         cooking_engine_get_snapshot(&status);
+        /* After power-up, the first time the cooker is idle, show POWER at gear 0
+         * unless the user has already moved away from the home menu. */
+        if (!boot_view_ready && status.state == COOK_STATE_IDLE) {
+            boot_view_ready = true;
+            if (s_view == VIEW_HOME && open_power_ready())
+                cooking_engine_get_snapshot(&status);
+        }
+        /* A session that just ended (hold-cancel, timer done, fault cleared,
+         * delayed start cancelled) lands on the home menu while the engine is
+         * still stopping; once it is idle, return to POWER at gear 0. */
+        const bool session_ended = status.state == COOK_STATE_IDLE &&
+            previous_state != COOK_STATE_IDLE && previous_state != COOK_STATE_SLEEP &&
+            previous_state != COOK_STATE_READY;
+        previous_state = status.state;
+        if (session_ended && s_view == VIEW_HOME && open_power_ready()) {
+            cooking_engine_get_snapshot(&status);
+            previous_state = status.state;
+        }
         synchronize_delayed_start_view(&status);
         settings_get(&settings);
         const int64_t now = esp_timer_get_time();

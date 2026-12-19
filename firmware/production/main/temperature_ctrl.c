@@ -19,6 +19,8 @@ static void clear_control_state(temperature_ctrl_t *controller)
     controller->saturated = false;
     controller->last_gear = 0;
     controller->approach_exit_error_c = 0;
+    controller->output_on = false;
+    controller->switch_ms = 0;
 }
 
 static uint8_t preheat_gear(int error)
@@ -83,11 +85,10 @@ void temperature_ctrl_observe(temperature_ctrl_t *controller, uint8_t measured_c
     if (controller->trend_count < TEMP_CTRL_TREND_SAMPLES) ++controller->trend_count;
 }
 
-uint8_t temperature_ctrl_update(temperature_ctrl_t *controller,
-                                uint16_t target_c, uint8_t measured_c,
-                                uint32_t elapsed_ms)
+static uint8_t control_core(temperature_ctrl_t *controller,
+                            uint16_t target_c, uint8_t measured_c,
+                            uint32_t elapsed_ms)
 {
-    if (controller == NULL) return 0;
     if (!controller->target_valid || controller->last_target_c != target_c) {
         clear_control_state(controller);
         controller->last_target_c = target_c;
@@ -165,4 +166,38 @@ uint8_t temperature_ctrl_update(temperature_ctrl_t *controller,
         controller->saturated = false;
     }
     return controller->last_gear;
+}
+
+/*
+ * ZCL01M: zero output fully stops the power board, so the hold phase must
+ * not toggle it on 1 C sensor noise. Once off at the setpoint, heating only
+ * restarts after the reading falls COOKER_TEMP_HOLD_RESTART_C below it and the
+ * output has rested for COOKER_TEMP_HOLD_MIN_OFF_MS. Switching off is never
+ * delayed.
+ */
+uint8_t temperature_ctrl_update(temperature_ctrl_t *controller,
+                                uint16_t target_c, uint8_t measured_c,
+                                uint32_t elapsed_ms)
+{
+    if (controller == NULL) return 0;
+    if (controller->switch_ms <= UINT32_MAX - elapsed_ms)
+        controller->switch_ms += elapsed_ms;
+    const bool was_on = controller->output_on;
+    const float integral_before = controller->integral;
+    uint8_t gear = control_core(controller, target_c, measured_c, elapsed_ms);
+    if (controller->phase == TEMP_PHASE_HOLD && !was_on && gear != 0) {
+        const int error = (int)target_c - (int)measured_c;
+        if (error < (int)COOKER_TEMP_HOLD_RESTART_C ||
+            controller->switch_ms < COOKER_TEMP_HOLD_MIN_OFF_MS) {
+            controller->integral = integral_before;
+            controller->last_gear = 0;
+            gear = 0;
+        }
+    }
+    const bool on = gear != 0;
+    if (on != controller->output_on) {
+        controller->output_on = on;
+        controller->switch_ms = 0;
+    }
+    return gear;
 }

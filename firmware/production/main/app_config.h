@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #ifndef MCL02M_FIRMWARE_VERSION
-#define MCL02M_FIRMWARE_VERSION "1.1.4"
+#define MCL02M_FIRMWARE_VERSION "1.1.14"
 #endif
 
 #define COOKER_MAX_GEAR                 99U
@@ -30,7 +30,9 @@
 #define COOKER_TEMP_BRAKE_MAX_C            20U
 #define COOKER_TEMP_HIGH_TARGET_C          170U
 #define COOKER_TEMP_HIGH_BRAKE_MIN_C        15U
-#define COOKER_TEMP_PHASE_HYSTERESIS_C       5U
+#define COOKER_TEMP_HOLD_RESTART_C           2U  /* ZCL01M: hold deadband below target */
+#define COOKER_TEMP_HOLD_MIN_OFF_MS          15000U
+#define COOKER_TEMP_PHASE_HYSTERESIS_C       8U  /* ZCL01M: R28=01 reading dips ~4 C when power drops */
 #define COOKER_IMAGE_CONFIRM_MS         1500U
 #define COOKER_IMAGE_WAKEUP_MS          3000U
 #define COOKER_IMAGE_TURN_ON_MS         5000U

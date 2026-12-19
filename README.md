@@ -25,9 +25,9 @@ Firmware tùy biến cho **bếp từ Xiaomi Mijia ZCL01M** (bản bán ở Vi�
 | Feature | Details |
 |---|---|
 | Languages | English, Russian, Chinese and **Vietnamese** (OLED glyphs with full Vietnamese diacritics) |
-| Cooking modes | POWER (gear 0–99), TEMPERATURE (40–190 °C), 5 presets with up to 5 timed stages |
-| Timers | Cooking timer, delayed start (in / at a time), real-time clock with SNTP |
-| Wi-Fi | Setup access point and a local web page (Vietnamese) for status, settings and presets |
+| Cooking modes | POWER (gear 0–99) and TEMPERATURE (40–190 °C) |
+| Timers | Cooking timer on the TIMER key, clock synchronised over the network (large clock while asleep) |
+| Wi-Fi | Setup access point and a local web page (Vietnamese) for status and settings |
 | Home Assistant | MQTT with automatic discovery: state, temperatures, voltage, gear, timer, fault, and a Stop button |
 | Updates | Firmware update over Wi-Fi from the web page, with automatic fallback after three crash resets |
 | Safety | Interface-side IGBT and bottom-temperature cutoffs, no-pan detection, run-time limit, cooking lease, Stop on boot |
@@ -159,23 +159,27 @@ The full backup from step 1 restores everything if ever needed.
 ### 5. First use
 
 1. Unplug the computer, reconnect the power board, close the housing, plug in.
-2. **SETUP → LANGUAGE → TIẾNG VIỆT** for the Vietnamese interface.
-3. **INFO** (main menu) shows mains voltage, bottom (NTC) and IGBT temperature. On a
-   cold cooker both temperatures should be close to room temperature.
-4. **SETUP → FIRMWARE** shows the version and the power-board type `R28`.
+2. The cooker starts in Vietnamese (**TIẾNG VIỆT**, changeable on the web page) on
+   the **POWER** screen at gear 0: turn the knob
+   to a gear (the number blinks while not cooking) and press the centre button.
+3. While cooking: centre button = pause / resume, hold centre = stop,
+   knob = change gear (gear 0 keeps the session but stops heating).
+4. **TIMER** key: cooking timer. **MENU** key: menu, press again to return to POWER.
+   The cooker menu only holds **T°C**, **WI-FI** and **FACTORY**;
+   every other setting (language, sound, screen, sleep, time zone) is on the web page.
 
 ### 6. Wi-Fi and web page
 
-1. **SETUP → WI-FI → POWER → ON**. The cooker opens the access point
+1. **MENU → WI-FI → POWER → ON**. The cooker opens the access point
    `ZCL01M-SETUP-xxxx` (password shown under **PASSWORD**, default `12345678`).
 2. Join it with a phone and open `http://192.168.4.1`.
-3. First visit: type a new admin password (at least 8 characters) and press
-   **Đặt mật khẩu lần đầu**. Later visits: **Đăng nhập**.
+3. The page opens directly, there is no login. Changes are protected against
+   other web sites by a same-origin token, not by a password.
 4. Enter your home Wi-Fi (**2.4 GHz only**) and press **Lưu và kết nối**.
 5. **WI-FI → STATUS** shows the cooker's address on your network
    (for example `192.168` / `.31.236`). Open it in a browser on the same network.
 
-The admin password, Wi-Fi and settings are cleared with **SETUP → FACTORY**
+Wi-Fi and settings are cleared with **MENU → FACTORY**
 (hold the centre button).
 
 ### 7. Home Assistant (MQTT)
@@ -235,11 +239,13 @@ Start timeout (`EST`) and stops.
 | Boot, OLED, buttons, Vietnamese UI | tested |
 | Voltage, NTC and IGBT readings (R28 = 01) | tested cold, with hot air and while boiling |
 | POWER mode gear 3–99, Stop, no-pan detection | tested |
-| TEMPERATURE mode on R28 = 01 boards | **not yet validated** – use POWER mode |
+| TEMPERATURE mode on R28 = 01 boards | tested with water at 60 and 70 °C: reaches the target, holds within 2 °C; frying temperatures (160–190 °C) not yet tested |
 | Home Assistant (MQTT) | tested: discovery, live values, reconnect after update |
-| Updates over Wi-Fi (OTA) | tested: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
+| Updates over Wi-Fi (OTA) | tested: every release from 1.1.1 to 1.1.12, alternating `ota_0` / `ota_1` |
 | Cold mains power-up | tested: no E09 since 1.1.2 |
-| Touch keys TIMER / MENU (I²C, codes `0x12` / `0x13`) | tested: TIMER opens the timer, MENU cancels to the home screen |
+| Touch keys TIMER / MENU (I²C, codes `0x12` / `0x13`) | tested: TIMER opens the timer, MENU toggles menu / POWER |
+| Pause / resume, pan lifted and returned, gear 0 and back, timer end, hold-cancel | tested (1.1.8–1.1.12): pause and gear 0 fully stop the board (silent) |
+| Long cook at gear 99 | tested 5.5 min after a 15 min session: IGBT levels off at 57–58 °C (cutoff 98 °C) |
 
 ### License
 
@@ -254,9 +260,9 @@ MIT – see [LICENSE](LICENSE).
 | Tính năng | Chi tiết |
 |---|---|
 | Ngôn ngữ | Anh, Nga, Trung và **Tiếng Việt** (màn OLED hiển thị đủ dấu tiếng Việt) |
-| Chế độ nấu | CÔNG SUẤT (mức 0–99), NHIỆT ĐỘ (40–190 °C), 5 chương trình cài sẵn, mỗi chương trình tối đa 5 bước có hẹn giờ |
-| Hẹn giờ | Hẹn giờ nấu, hẹn giờ bật (sau / lúc), đồng hồ tự đồng bộ qua mạng |
-| Wi-Fi | Điểm phát để cài đặt và trang web nội bộ (tiếng Việt): xem trạng thái, cài đặt, chương trình cài sẵn |
+| Chế độ nấu | CÔNG SUẤT (mức 0–99) và NHIỆT ĐỘ (40–190 °C) |
+| Hẹn giờ | Hẹn giờ nấu bằng phím TIMER, đồng hồ tự đồng bộ qua mạng (đồng hồ chữ to khi bếp ngủ) |
+| Wi-Fi | Điểm phát để cài đặt và trang web nội bộ (tiếng Việt): xem trạng thái và cài đặt |
 | Home Assistant | MQTT tự nhận thiết bị: trạng thái, nhiệt độ, điện áp, mức lửa, hẹn giờ, lỗi và nút Dừng |
 | Cập nhật | Cập nhật firmware qua Wi-Fi trên trang web, tự quay về bản trước nếu bản mới lỗi 3 lần liên tiếp |
 | An toàn | Cắt khi IGBT hoặc đáy nồi quá nóng, phát hiện không có nồi, giới hạn thời gian chạy, khởi động luôn ở trạng thái Dừng |
@@ -385,23 +391,26 @@ Bản sao lưu ở bước 1 khôi phục được toàn bộ nếu cần.
 ### 5. Dùng lần đầu
 
 1. Rút máy tính ra, cắm lại bo công suất, lắp vỏ, cắm điện.
-2. **SETUP → LANGUAGE → TIẾNG VIỆT** để chuyển sang tiếng Việt.
-3. **THÔNG TIN** (ở menu chính) hiện điện áp, nhiệt đáy nồi (NTC) và nhiệt IGBT. Khi
-   bếp nguội, hai nhiệt độ phải gần bằng nhiệt độ phòng.
-4. **CÀI ĐẶT → PHẦN MỀM** hiện phiên bản và đời bo công suất `R28`.
+2. Bếp khởi động bằng tiếng Việt, vào thẳng màn **CÔNG SUẤT** mức 0: xoay núm chọn
+   mức (số nhấp nháy khi chưa nấu) rồi bấm nút giữa để nấu.
+3. Khi đang nấu: bấm nút giữa = tạm dừng / nấu tiếp, giữ nút giữa = dừng hẳn,
+   xoay núm = đổi mức (về 0 thì vẫn giữ phiên nấu nhưng ngừng ra lửa).
+4. Phím **TIMER**: hẹn giờ nấu. Phím **MENU**: mở menu, bấm lại để về màn CÔNG SUẤT.
+   Menu trên bếp chỉ còn **T°C**, **WI-FI** và **KHÔI PHỤC**; các cài
+   đặt khác (ngôn ngữ, âm thanh, màn hình, giờ ngủ, múi giờ) chỉnh trên trang web.
 
 ### 6. Wi-Fi và trang web
 
-1. **CÀI ĐẶT → WI-FI → BẬT**. Bếp phát Wi-Fi `ZCL01M-SETUP-xxxx` (mật khẩu xem ở
+1. **MENU → WI-FI → BẬT**. Bếp phát Wi-Fi `ZCL01M-SETUP-xxxx` (mật khẩu xem ở
    mục **MẬT KHẨU**, mặc định `12345678`).
 2. Dùng điện thoại kết nối vào và mở `http://192.168.4.1`.
-3. Lần đầu: gõ mật khẩu quản trị mới (tối thiểu 8 ký tự), bấm **Đặt mật khẩu lần
-   đầu**. Các lần sau: **Đăng nhập**.
+3. Trang mở ra là dùng được ngay, không cần đăng nhập. Các thao tác thay đổi được
+   bảo vệ khỏi trang web lạ bằng mã cùng nguồn, không dùng mật khẩu.
 4. Nhập Wi-Fi nhà (**chỉ 2,4 GHz**), bấm **Lưu và kết nối**.
 5. **WI-FI → TRẠNG THÁI** hiện địa chỉ của bếp trong mạng nhà (ví dụ `192.168` /
    `.31.236`). Mở địa chỉ đó bằng trình duyệt trong cùng mạng.
 
-Xóa mật khẩu quản trị, Wi-Fi và cài đặt bằng **CÀI ĐẶT → KHÔI PHỤC** (giữ nút giữa).
+Xóa Wi-Fi và cài đặt bằng **MENU → KHÔI PHỤC** (giữ nút giữa).
 
 ### 7. Home Assistant (MQTT)
 
@@ -458,11 +467,13 @@ suất, bếp vẫn báo lỗi hết thời gian khởi động (`EST`) và tự
 | Khởi động, OLED, nút bấm, giao diện tiếng Việt | đã thử |
 | Đọc điện áp, NTC, IGBT (R28 = 01) | đã thử khi nguội, khi thổi khí nóng và khi đun sôi |
 | Chế độ CÔNG SUẤT mức 3–99, Dừng, phát hiện không có nồi | đã thử |
-| Chế độ NHIỆT ĐỘ trên bo R28 = 01 | **chưa kiểm chứng** – hãy dùng chế độ CÔNG SUẤT |
+| Chế độ NHIỆT ĐỘ trên bo R28 = 01 | đã thử với nước ở 60 và 70 °C: lên đúng mức, giữ trong khoảng 2 °C; nhiệt rán/chiên (160–190 °C) chưa thử |
 | Home Assistant (MQTT) | đã thử: tự nhận thiết bị, số liệu trực tiếp, tự kết nối lại sau cập nhật |
-| Cập nhật qua Wi-Fi (OTA) | đã thử: 1.1.0 (`ota_1`) → 1.1.1 (`ota_0`) |
+| Cập nhật qua Wi-Fi (OTA) | đã thử: mọi bản từ 1.1.1 tới 1.1.12, luân phiên `ota_0` / `ota_1` |
 | Cắm điện lại từ trạng thái tắt hẳn | đã thử: hết lỗi E09 từ bản 1.1.2 |
-| Phím cảm ứng TIMER / MENU (I²C, mã `0x12` / `0x13`) | đã thử: TIMER mở hẹn giờ, MENU huỷ về màn hình chính |
+| Phím cảm ứng TIMER / MENU (I²C, mã `0x12` / `0x13`) | đã thử: TIMER mở hẹn giờ, MENU mở menu / về màn CÔNG SUẤT |
+| Tạm dừng / nấu tiếp, nhấc nồi rồi đặt lại, về mức 0 rồi tăng lại, hết giờ hẹn, giữ hủy | đã thử (1.1.8–1.1.12): tạm dừng và mức 0 ngắt hẳn bo công suất (im lặng) |
+| Nấu lâu ở mức 99 | đã thử 5,5 phút sau 15 phút dùng liên tục: IGBT chững ở 57–58 °C (ngưỡng cắt 98 °C) |
 
 ### Giấy phép
 

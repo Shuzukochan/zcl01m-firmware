@@ -93,6 +93,9 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     # in-session zero-output command. Keep both switches here for quick lab
     # fallback after the first supervised hardware validation.
     MCL02M_ACTIVE_ZERO_ENABLED=1
+    # ZCL01M: gear 0 and Pause send the idle frame so the board stays silent;
+    # resume restarts with the cold ramp (owner preference, 1.1.8).
+    MCL02M_ZERO_OUTPUT_FULL_STOP=1
     MCL02M_ACTIVE_ZERO_DIAGNOSTICS=1
     MCL02M_COMPACT_UART_TELEMETRY=1
     # The independent power task stops a live session if the cooking task no

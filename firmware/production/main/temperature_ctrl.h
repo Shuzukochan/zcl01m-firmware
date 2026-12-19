@@ -23,6 +23,8 @@ typedef struct {
     uint8_t approach_exit_error_c;
     uint16_t last_target_c;
     bool target_valid;
+    bool output_on;      /* last returned gear was non-zero */
+    uint32_t switch_ms;  /* time since output_on last changed */
 } temperature_ctrl_t;
 
 void temperature_ctrl_reset(temperature_ctrl_t *controller);

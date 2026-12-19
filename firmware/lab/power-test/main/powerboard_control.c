@@ -59,6 +59,20 @@ _Static_assert(PB_RECOVERY_COMMAND_0C_MS < MCL02M_I2C_RECOVERY_HEARTBEAT_MS,
 
 #define PB_ACTIVE_ZERO_0D 0x81U
 
+#ifndef MCL02M_ZERO_OUTPUT_FULL_STOP
+#define MCL02M_ZERO_OUTPUT_FULL_STOP 0
+#endif
+
+/* Command byte 0x0D used for gear 0 and Pause inside a cooking session.
+ * 0x81 keeps the power-board session alive (it keeps pulsing to detect the
+ * pan, audible as soft ticks). Full stop sends the idle 0x00 frame instead,
+ * so the board is silent and every resume restarts with the cold ramp. */
+#if MCL02M_ZERO_OUTPUT_FULL_STOP
+#define PB_ZERO_OUTPUT_0D 0x00U
+#else
+#define PB_ZERO_OUTPUT_0D PB_ACTIVE_ZERO_0D
+#endif
+
 #if MCL02M_ACTIVE_ZERO_DIAGNOSTICS
 static const char *TAG = "pbdbg";
 #endif
@@ -981,7 +995,7 @@ static const char *retained_session_issue_locked(void)
     const bool confirmed_zero =
         (s_status.state == PB_STATE_ACTIVE_ZERO || s_status.state == PB_STATE_PAUSED) &&
         s_status.confirmed_state == s_status.state && s_status.confirmed_gear == 0 &&
-        s_status.transmitted_topology == PB_ACTIVE_ZERO_0D &&
+        s_status.transmitted_topology == PB_ZERO_OUTPUT_0D &&
         s_status.transmitted_gear == 0;
     const uint8_t r26 = s_status.registers[6];
     if (r26 == 0 && !confirmed_zero) return "R26 OUTPUT OFF";
@@ -1452,7 +1466,12 @@ static uint8_t retained_resume_first_gear(uint8_t target)
      * instead of injecting a cold-start gear-10 ramp that could add topology
      * switching. Temperature mode computes this target immediately beforehand.
      */
+#if MCL02M_ZERO_OUTPUT_FULL_STOP
+    /* Zero output really stopped the board: there is no session to retain. */
+    return cold_start_first_gear(target);
+#else
     return s_heating_session_established ? target : cold_start_first_gear(target);
+#endif
 }
 
 static void advance_ramp(void)
@@ -1699,6 +1718,7 @@ static void control_task(void *arg)
                 uint8_t command_00 = 0;
                 uint8_t command_0c = 0;
                 bool command_transmitted = true;
+                bool zero_command = false;
                 if (transition_pending &&
                            (transition_kind == PB_TRANSITION_ACTIVE_ZERO ||
                             transition_kind == PB_TRANSITION_PAUSE ||
@@ -1708,8 +1728,9 @@ static void control_task(void *arg)
                               transition_kind == PB_TRANSITION_PAN_RETURN_RESUME) &&
                              transition_requested_gear == 0))) {
 #if MCL02M_ACTIVE_ZERO_ENABLED
-                    command_0d = PB_ACTIVE_ZERO_0D;
+                    command_0d = PB_ZERO_OUTPUT_0D;
 #endif
+                    zero_command = true;
                 } else if (command_state == PB_STATE_NO_PAN) {
                     command_0d = 0x80;
                     command_00 = 1;
@@ -1729,8 +1750,9 @@ static void control_task(void *arg)
                 } else if (command_state == PB_STATE_ACTIVE_ZERO ||
                            command_state == PB_STATE_PAUSED) {
 #if MCL02M_ACTIVE_ZERO_ENABLED
-                    command_0d = PB_ACTIVE_ZERO_0D;
+                    command_0d = PB_ZERO_OUTPUT_0D;
 #endif
+                    zero_command = true;
                 }
                 xSemaphoreTake(s_status_lock, portMAX_DELAY);
                 s_status.last_command_0d = command_0d;
@@ -1766,8 +1788,8 @@ static void control_task(void *arg)
                     xSemaphoreTake(s_status_lock, portMAX_DELAY);
                     s_last_successful_command_0d = command_0d;
                     s_last_successful_command_0c = command_0c;
-                    if (command_0d == PB_ACTIVE_ZERO_0D && command_00 == 0 &&
-                        command_0c == 0) {
+                    if (zero_command && command_0d == PB_ZERO_OUTPUT_0D &&
+                        command_00 == 0 && command_0c == 0) {
                         s_status.transmitted_state =
                             transition_pending && transition_kind == PB_TRANSITION_PAUSE ?
                             PB_STATE_PAUSED : PB_STATE_ACTIVE_ZERO;
@@ -1788,8 +1810,8 @@ static void control_task(void *arg)
                             transition_kind == PB_TRANSITION_PAN_RETURN_HOLD ||
                             transition_requested_gear == 0;
                         const bool command_matches = zero_transition ?
-                            (command_0d == PB_ACTIVE_ZERO_0D && command_00 == 0 &&
-                             command_0c == 0) :
+                            (zero_command && command_0d == PB_ZERO_OUTPUT_0D &&
+                             command_00 == 0 && command_0c == 0) :
                             (command_0d == topology_for_gear(transition_requested_gear) &&
                              command_00 == 1 &&
                              command_0c == transition_requested_gear);
@@ -2151,6 +2173,30 @@ esp_err_t powerboard_control_set_gear(unsigned gear)
 #endif
             return ESP_OK;
         }
+        if (s_status.transition_kind == PB_TRANSITION_RESUME ||
+            s_status.transition_kind == PB_TRANSITION_ACTIVE_ZERO) {
+            /* The knob may move again before the board confirms gear 0 or the
+             * resume from it: retarget instead of dropping the turn. */
+            const uint8_t new_target = (uint8_t)gear;
+            const uint8_t effective_target = cookware_limited_gear(
+                new_target, s_status.cookware_limited);
+            const bool zero_pending =
+                s_status.transition_kind == PB_TRANSITION_ACTIVE_ZERO;
+            s_status.target_gear = new_target;
+            if (new_target == 0 && !zero_pending) {
+                begin_transition_locked(PB_TRANSITION_ACTIVE_ZERO,
+                                        PB_STATE_ACTIVE_ZERO, 0);
+            } else if (new_target != 0) {
+                begin_transition_locked(PB_TRANSITION_RESUME, PB_STATE_HEATING,
+                                        retained_resume_first_gear(effective_target));
+            }
+            xSemaphoreGive(s_status_lock);
+            if (s_control_task != NULL) xTaskNotifyGive(s_control_task);
+#if MCL02M_ACTIVE_ZERO_DIAGNOSTICS
+            ESP_LOGI(TAG, "T,RETARGET,%u", new_target);
+#endif
+            return ESP_OK;
+        }
         const bool same_zero = gear == 0 &&
             s_status.transition_requested_gear == 0 &&
             (s_status.transition_kind == PB_TRANSITION_ACTIVE_ZERO ||
@@ -2283,7 +2329,7 @@ esp_err_t powerboard_control_pan_return_resume(unsigned gear)
     s_status.target_gear = requested;
     begin_transition_locked(PB_TRANSITION_PAN_RETURN_RESUME,
                             effective == 0 ? PB_STATE_ACTIVE_ZERO : PB_STATE_HEATING,
-                            effective);
+                            effective == 0 ? 0 : retained_resume_first_gear(effective));
     xSemaphoreGive(s_status_lock);
     if (s_control_task != NULL) xTaskNotifyGive(s_control_task);
 #if MCL02M_ACTIVE_ZERO_DIAGNOSTICS

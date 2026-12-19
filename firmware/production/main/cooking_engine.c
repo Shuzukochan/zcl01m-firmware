@@ -587,8 +587,14 @@ static esp_err_t set_power_locked(uint8_t gear)
     const bool start_update = s_status.state == COOK_STATE_STARTING &&
         s_status.transition_pending &&
         s_status.transition_kind == PB_TRANSITION_START;
+    /* The knob may keep turning while gear 0, or the resume from it, waits
+     * for the power board; the power controller retargets that transition. */
+    const bool zero_update = s_status.state == COOK_STATE_COOKING &&
+        s_status.mode == COOK_MODE_POWER && s_status.transition_pending &&
+        (s_status.transition_kind == PB_TRANSITION_ACTIVE_ZERO ||
+         s_status.transition_kind == PB_TRANSITION_RESUME);
     if (s_status.state == COOK_STATE_DELAYED || s_status.state == COOK_STATE_FAULT ||
-        (s_status.transition_pending && !start_update) ||
+        (s_status.transition_pending && !start_update && !zero_update) ||
         s_status.state == COOK_STATE_STOPPING)
         return ESP_ERR_INVALID_STATE;
     if (state_active(s_status.state) && s_status.mode != COOK_MODE_POWER)

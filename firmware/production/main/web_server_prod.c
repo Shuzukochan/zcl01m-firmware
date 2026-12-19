@@ -41,73 +41,94 @@ typedef struct {
 } status_buffers_t;
 
 static httpd_handle_t s_server;
-static char s_session[33];
 static char s_csrf[33];
-static int64_t s_session_deadline_us;
-static int64_t s_login_blocked_until_us;
-static unsigned s_login_failures;
 
 static const char PAGE[] =
 "<!doctype html><html lang=vi><meta charset=utf-8>"
 "<meta name=viewport content='width=device-width,initial-scale=1'>"
 "<title>ZCL01M</title><style>"
-":root{color-scheme:dark}body{font:16px system-ui;margin:auto;max-width:920px;padding:18px;background:#101214;color:#eef}"
-"section{background:#1b1f23;border-radius:12px;padding:14px;margin:12px 0}button,input,select{font:inherit;padding:9px;margin:4px;border-radius:8px;border:1px solid #667;background:#292f35;color:#fff}"
-"button.stop{background:#a22}button.start{background:#185f35}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}"
-"pre{white-space:pre-wrap}.muted{color:#9aa}#settings label{display:block;margin:7px 0}.stage{border:1px solid #454b52;border-radius:9px;padding:8px;margin:8px 0}.stage label{display:block}</style>"
-"<h1>Bếp từ ZCL01M</h1><p id=net class=muted>Đang kết nối…</p>"
-"<section id=auth><h2>Đăng nhập / Cài đặt lần đầu</h2><input id=pw type=password placeholder='Mật khẩu (tối thiểu 8 ký tự)'>"
-"<button onclick=login()>Đăng nhập</button><button onclick=setup()>Đặt mật khẩu lần đầu</button></section>"
-"<main id=app hidden><section><h2>Trạng thái và chẩn đoán</h2><p class=muted>Chỉ bật, tắt và chỉnh lửa bằng nút trên bếp. Trang này chỉ để xem và cài đặt.</p><pre id=status></pre></section>"
-"<div class=grid><section><h2>Wi-Fi nhà</h2><input id=ssid placeholder='Tên Wi-Fi (2.4 GHz)'><input id=wpass type=password placeholder='Mật khẩu Wi-Fi'>"
-"<button onclick=wifi()>Lưu và kết nối</button></section>"
-"<section id=settings><h2>Cài đặt</h2><label>Ngôn ngữ <select id=lang><option value=0>English</option><option value=1>Русский</option><option value=2>简体中文</option><option value=3>Tiếng Việt</option></select></label>"
-"<label><input id=sound type=checkbox checked> Âm thanh</label><label><input id=context type=checkbox checked> Hiện số liệu khi nấu</label>"
-"<label><input id=igbt type=checkbox> Hiện nhiệt độ IGBT</label><label><input id=r21 type=checkbox> DEBUG SHOW R21</label><label><input id=badi2c type=checkbox> SHOW DEBUG BAD I2C CNT</label><label><input id=tscreen type=checkbox> Luôn hiện màn hẹn giờ</label><label><input id=cookscreen type=checkbox> Giữ màn hình sáng khi nấu</label>"
-"<label><input id=sclock type=checkbox checked> Hiện đồng hồ khi ngủ</label><br>"
-"<label>Ngủ sau (phút) <input id=sleep type=number min=1 max=60 value=1></label><label>Tắt màn hình sau <select id=oled>"
-"<option value=60>1 phút</option><option value=120>2 phút</option><option value=180 selected>3 phút</option>"
-"<option value=300>5 phút</option><option value=600>10 phút</option><option value=1200>20 phút</option>"
-"<option value=1800>30 phút</option><option value=3600>1 giờ</option><option value=7200>2 giờ</option>"
-"<option value=10800>3 giờ</option><option value=14400>4 giờ</option><option value=18000>5 giờ</option></select></label>"
-"<label>Múi giờ so với UTC (phút, Việt Nam = 420) <input id=timezone type=number min=-720 max=840 step=30 value=420></label>"
-"<button onclick=saveSettings()>Lưu cài đặt</button></section></div>"
-"<div class=grid><section><h2>Home Assistant (MQTT)</h2><p class=muted>Bếp tự hiện trong Home Assistant. Từ xa chỉ có nút Dừng, không bật được bếp.</p>"
-"<input id=muri placeholder='mqtt://192.168.31.10:1883'><input id=muser placeholder='Tên đăng nhập MQTT'><input id=mpass type=password placeholder='Mật khẩu (trống = giữ nguyên)'>"
-"<button onclick=saveMqtt()>Lưu MQTT</button><p id=mstat class=muted></p></section>"
+":root{color-scheme:dark;--card:#1a1f24;--line:#2c343c;--mut:#93a1ad}"
+"body{font:15px/1.45 system-ui,sans-serif;margin:0 auto;max-width:860px;padding:14px;background:#0f1214;color:#e9eef2}"
+"header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 10px}"
+"section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}"
+".tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}@media(min-width:720px){.tiles{grid-template-columns:repeat(6,1fr)}}.tile{background:#232a31;border-radius:10px;padding:9px 11px}"
+".tile span{color:var(--mut);font-size:13px}.tile b{display:block;font-size:21px;font-weight:600}"
+".muted{color:var(--mut);font-size:13px}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 12px}"
+"button,input,select{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid #46515c;background:#242b32;color:#fff}"
+"button{cursor:pointer;background:#2d6cdf;border-color:#2d6cdf;margin-top:8px}button.sec{background:#242b32;border-color:#46515c;margin:3px}"
+"input[type=checkbox]{width:20px;height:20px;padding:0}"
+"#settings label{display:block;padding:8px 0;border-bottom:1px solid var(--line);overflow:hidden;line-height:34px}"
+"#settings label>input,#settings label>select,#dbg label>input{float:right}#dbg label{display:block;padding:5px 0;overflow:hidden}"
+".full{width:100%;box-sizing:border-box;margin:4px 0}"
+"details summary{cursor:pointer;color:var(--mut);margin:4px 0}pre{white-space:pre-wrap;font-size:12px;max-height:420px;overflow:auto}"
+"#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:9px;display:none;background:#2b8a3e}"
+"</style>"
+"<header><h1>Bếp từ ZCL01M</h1><span id=net class=muted>Đang kết nối…</span></header>"
+"<main id=app>"
+"<section><div class=tiles>"
+"<div class=tile><span>Trạng thái</span><b id=tstate>–</b></div><div class=tile><span id=tgearl>Mức lửa</span><b id=tgear>–</b></div>"
+"<div class=tile><span>Đáy nồi</span><b id=tbottom>–</b></div><div class=tile><span>IGBT</span><b id=tigbt>–</b></div>"
+"<div class=tile><span>Điện áp</span><b id=tvolt>–</b></div><div class=tile><span>Hẹn giờ tắt</span><b id=ttimer>–</b></div>"
+"</div><p class=muted>Bật, tắt và chỉnh lửa bằng nút trên bếp. Trang này chỉ để xem và cài đặt.</p></section>"
+"<section id=settings><h2>Cài đặt</h2>"
+"<label>Ngôn ngữ <select id=lang><option value=0>English</option><option value=1>Русский</option><option value=2>简体中文</option><option value=3>Tiếng Việt</option></select></label>"
+"<label>Âm thanh <input id=sound type=checkbox></label>"
+"<label>Hiện nhiệt độ đáy nồi khi nấu <input id=context type=checkbox></label>"
+"<label>Luôn hiện màn hẹn giờ khi nấu <input id=tscreen type=checkbox></label>"
+"<label>Giữ màn hình sáng khi nấu <input id=cookscreen type=checkbox></label>"
+"<label>Hiện đồng hồ khi ngủ <input id=sclock type=checkbox></label>"
+"<label>Ngủ sau khi không dùng <select id=sleep></select></label>"
+"<label>Tắt màn hình sau <select id=oled><option value=60>1 phút</option><option value=120>2 phút</option><option value=180>3 phút</option><option value=300>5 phút</option><option value=600>10 phút</option><option value=1200>20 phút</option><option value=1800>30 phút</option><option value=3600>1 giờ</option><option value=7200>2 giờ</option><option value=10800>3 giờ</option><option value=14400>4 giờ</option><option value=18000>5 giờ</option></select></label>"
+"<label>Múi giờ <select id=timezone></select></label>"
+"<button onclick=saveSettings()>Lưu cài đặt</button></section>"
+"<div class=grid2>"
+"<section><h2>Wi-Fi</h2><p id=wstat class=muted></p><details><summary>Đổi mạng Wi-Fi</summary>"
+"<input id=ssid class=full placeholder='Tên Wi-Fi (2.4 GHz)'><input id=wpass class=full type=password placeholder='Mật khẩu Wi-Fi'>"
+"<button onclick=wifi()>Lưu và kết nối</button></details></section>"
+"<section><h2>Home Assistant</h2><p id=mstat class=muted></p><details><summary>Cấu hình MQTT</summary>"
+"<input id=muri class=full placeholder='mqtt://192.168.31.10:1883'><input id=muser class=full placeholder='Tên đăng nhập MQTT'><input id=mpass class=full type=password placeholder='Mật khẩu (trống = giữ nguyên)'>"
+"<button onclick=saveMqtt()>Lưu MQTT</button></details><p class=muted>Từ xa chỉ có nút Dừng, không bật được bếp.</p></section>"
+"</div>"
 "<section><h2>Cập nhật firmware</h2><p id=otainfo class=muted></p><input id=otafile type=file accept='.bin'>"
-"<button onclick=ota()>Cập nhật</button><p id=otamsg class=muted>Chỉ cập nhật khi bếp đang nghỉ. Không rút điện khi đang cập nhật.</p></section></div>"
-"<div class=grid><section><h2>Thử loa</h2><p class=muted>Bấm từng nút, nghe tần số nào to nhất.</p>"
-"<button onclick=beep(1800)>1800 Hz</button><button onclick=beep(2300)>2300 Hz</button><button onclick=beep(2700)>2700 Hz</button>"
-"<button onclick=beep(3100)>3100 Hz</button><button onclick=beep(3500)>3500 Hz</button><button onclick=beep(4000)>4000 Hz</button><button onclick=beep(4500)>4500 Hz</button></section>"
-"<section><h2>Phím cảm ứng</h2><p class=muted>Chạm lần lượt từng phím trên bếp, mã sẽ hiện ở đây.</p><p id=touchinfo></p></section></div>"
-"<section><h2>Cài sẵn (5 bước)</h2><label>Số <input id=pindex type=number min=1 max=5 value=1 onchange=showProfile()></label>"
-"<label>Tên <input id=pname maxlength=11 value='PROFILE 1'></label>"
-"<div class=stage><b>Bước 1</b><label>Chế độ <select id=pmode1><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear1 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp1 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime1 type=number min=0 max=300 value=0></label></div>"
-"<div class=stage><b>Bước 2</b><label>Chế độ <select id=pmode2><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear2 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp2 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime2 type=number min=0 max=300 value=0></label></div>"
-"<div class=stage><b>Bước 3</b><label>Chế độ <select id=pmode3><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear3 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp3 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime3 type=number min=0 max=300 value=0></label></div>"
-"<div class=stage><b>Bước 4</b><label>Chế độ <select id=pmode4><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear4 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp4 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime4 type=number min=0 max=300 value=0></label></div>"
-"<div class=stage><b>Bước 5</b><label>Chế độ <select id=pmode5><option value=0>CÔNG SUẤT</option><option value=1>NHIỆT ĐỘ</option></select></label><label>Mức <input id=pgear5 type=number min=0 max=99 value=30></label><label>Nhiệt độ °C <input id=ptemp5 type=number min=40 max=190 value=100></label><label>Thời gian (phút) <input id=ptime5 type=number min=0 max=300 value=0></label></div>"
-"<button onclick=saveProfile()>Lưu cài sẵn</button></section></main>"
+"<button onclick=ota()>Cập nhật</button><p id=otamsg class=muted>Chỉ cập nhật khi bếp đang nghỉ. Không rút điện khi đang cập nhật.</p></section>"
+"<section><details id=dbgd><summary>Gỡ lỗi</summary><div id=dbg>"
+"<label>Hiện nhiệt độ IGBT khi nấu <input id=igbt type=checkbox></label><label>DEBUG SHOW R21 <input id=r21 type=checkbox></label><label>SHOW DEBUG BAD I2C CNT <input id=badi2c type=checkbox></label>"
+"<button onclick=saveSettings()>Lưu</button>"
+"<p class=muted>Thử loa</p><button class=sec onclick=beep(2700)>2700 Hz</button><button class=sec onclick=beep(3500)>3500 Hz</button><button class=sec onclick=beep(4000)>4000 Hz</button><button class=sec onclick=beep(4500)>4500 Hz</button>"
+"<p class=muted>Phím cảm ứng: <span id=touchinfo></span></p><pre id=status></pre></div></details></section>"
+"</main><div id=toast></div>"
 "<script>let csrf='';const enc=o=>new URLSearchParams(o).toString(),el=id=>document.getElementById(id);"
+"function toast(m,bad){toast_.textContent=m;toast_.style.background=bad?'#b42318':'#2b8a3e';toast_.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>toast_.style.display='none',2500)}"
+"const toast_=el('toast');"
 "async function req(u,o={}){o.credentials='same-origin';o.headers=o.headers||{};if(o.method==='POST'){o.headers['Content-Type']='application/x-www-form-urlencoded';o.headers['X-CSRF-Token']=csrf}let r=await fetch(u,o);let t=await r.text();if(!r.ok)throw Error(t);return JSON.parse(t)}"
-"async function login(){try{let j=await req('/api/login',{method:'POST',body:enc({password:pw.value})});csrf=j.csrf;auth.hidden=true;app.hidden=false;poll()}catch(e){alert(e)}}"
-"async function setup(){try{let j=await req('/api/setup',{method:'POST',body:enc({password:pw.value})});csrf=j.csrf;auth.hidden=true;app.hidden=false;poll()}catch(e){alert(e)}}"
-"async function wifi(){try{await req('/api/wifi',{method:'POST',body:enc({ssid:ssid.value,password:wpass.value})});alert('Đã lưu')}catch(e){alert(e)}}"
-"async function saveSettings(){try{await req('/api/settings',{method:'POST',body:enc({language:lang.value,sound:+sound.checked,context:+context.checked,igbt:+igbt.checked,r21:+r21.checked,bad_i2c:+badi2c.checked,timer_screen:+tscreen.checked,cook_screen:+cookscreen.checked,sleep_clock:+sclock.checked,sleep:sleep.value,oled:oled.value,timezone:timezone.value})});alert('Đã lưu')}catch(e){alert(e)}}"
-"async function saveProfile(){try{let o={index:pindex.value-1,name:pname.value};for(let i=1;i<=5;i++){o['mode'+i]=el('pmode'+i).value;o['gear'+i]=el('pgear'+i).value;o['temp'+i]=el('ptemp'+i).value;o['time'+i]=el('ptime'+i).value}await req('/api/profile',{method:'POST',body:enc(o)});alert('Đã lưu')}catch(e){alert(e)}}"
-"async function beep(hz){try{await req('/api/beep',{method:'POST',body:enc({hz:hz,ms:500})})}catch(e){alert(e)}}"
-"async function saveMqtt(){try{await req('/api/mqtt',{method:'POST',body:enc({uri:muri.value,user:muser.value,password:mpass.value})});mpass.value='';alert('Đã lưu')}catch(e){alert(e)}}"
-"let last=null;async function ota(){let f=otafile.files[0];if(!f){alert('Chọn file zcl01m_firmware.bin');return}"
+"function opts(s,list){s.innerHTML=list.map(([v,t])=>`<option value=${v}>${t}</option>`).join('')}"
+"function setv(s,v){if(![...s.options].some(o=>o.value==v)){let o=document.createElement('option');o.value=v;o.textContent=v;s.add(o)}s.value=v}"
+"opts(sleep,[1,2,3,5,10,15,20,30,45,60].map(m=>[m,m+' phút']));"
+"opts(timezone,Array.from({length:27},(_,i)=>{let h=i-12;return[h*60,'UTC'+(h<0?'−':'+')+Math.abs(h)+(h==7?' · Việt Nam':'')]}));"
+"async function start(){try{let j=await req('/api/session');csrf=j.csrf;poll()}catch(e){net.textContent='Lỗi kết nối: '+e.message;setTimeout(start,2000)}}"
+"async function wifi(){try{await req('/api/wifi',{method:'POST',body:enc({ssid:ssid.value,password:wpass.value})});wpass.value='';toast('Đã lưu Wi-Fi')}catch(e){toast(e.message,1)}}"
+"async function saveSettings(){try{await req('/api/settings',{method:'POST',body:enc({language:lang.value,sound:+sound.checked,context:+context.checked,igbt:+igbt.checked,r21:+r21.checked,bad_i2c:+badi2c.checked,timer_screen:+tscreen.checked,cook_screen:+cookscreen.checked,sleep_clock:+sclock.checked,sleep:sleep.value,oled:oled.value,timezone:timezone.value})});toast('Đã lưu cài đặt')}catch(e){toast(e.message,1)}}"
+"async function beep(hz){try{await req('/api/beep',{method:'POST',body:enc({hz:hz,ms:500})})}catch(e){toast(e.message,1)}}"
+"async function saveMqtt(){try{await req('/api/mqtt',{method:'POST',body:enc({uri:muri.value,user:muser.value,password:mpass.value})});mpass.value='';toast('Đã lưu MQTT')}catch(e){toast(e.message,1)}}"
+"let last=null;async function ota(){let f=otafile.files[0];if(!f){toast('Chọn file zcl01m_firmware.bin',1);return}"
 "if(last&&last.ota.target_is_stock&&!confirm('Lần cập nhật này sẽ GHI ĐÈ firmware gốc Xiaomi trong bếp (vùng '+last.ota.target+'). Muốn quay lại bản gốc phải nạp bản sao lưu qua dây. Tiếp tục?'))return;"
 "otamsg.textContent='Đang tải lên… đừng tắt bếp';try{let r=await fetch('/api/ota',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf,'Content-Type':'application/octet-stream'},body:f});let t=await r.text();if(!r.ok)throw Error(t);"
 "otamsg.textContent='Xong, bếp đang khởi động lại…';setTimeout(()=>location.reload(),10000)}catch(e){otamsg.textContent='Lỗi: '+e.message}}"
-"let profiles=[],loaded=false;function showProfile(){let p=profiles[Math.max(0,Math.min(4,pindex.value-1))];if(!p)return;pname.value=p.name;for(let i=1;i<=5;i++){let s=p.stages[i-1];el('pmode'+i).value=s[0];el('pgear'+i).value=s[1];el('ptemp'+i).value=s[2];el('ptime'+i).value=Math.floor(s[3]/60)}}"
-"async function poll(){try{let j=await req('/api/status');last=j;status.textContent=JSON.stringify(j,null,2);"
+"let loaded=false;"
+"const ST={SLEEP:'Đang ngủ',IDLE:'Nghỉ',READY:'Sẵn sàng',STARTING:'Đang bật',COOKING:'Đang nấu',PAUSED:'Tạm dừng',NO_PAN:'Không có nồi',STOPPING:'Đang tắt',COMPLETE:'Xong',FAULT:'Lỗi',DELAYED:'Chờ bật'};"
+"const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');"
+"async function poll(){try{let j=await req('/api/status');last=j;let c=j.cooker,v=c.readings_valid;"
+"tstate.textContent=(ST[c.state]||c.state)+(c.fault&&c.fault!='NONE'&&c.state=='FAULT'?' '+c.fault:'');"
+"if(c.mode==1&&['STARTING','COOKING','PAUSED','NO_PAN'].includes(c.state)){tgearl.textContent='Nhiệt độ đặt';tgear.textContent=c.target_c+'°C'}else{tgearl.textContent='Mức lửa';tgear.textContent=c.selected_gear}"
+"tbottom.textContent=v?c.bottom_c+'°C':'–';tigbt.textContent=v?c.igbt_c+'°C':'–';tvolt.textContent=v?c.voltage_v+' V':'–';ttimer.textContent=c.timer_enabled?mmss(c.timer_s):'Tắt';"
+"if(dbgd.open)el('status').textContent=JSON.stringify(j,null,2);"
 "mstat.textContent=!j.mqtt.configured?'Chưa cài đặt':(j.mqtt.connected?'Đã kết nối '+j.mqtt.uri:'Chưa kết nối được '+j.mqtt.uri);"
-"otainfo.textContent='Đang chạy '+j.firmware+' ('+j.ota.running+'). Bản cập nhật sẽ ghi vào '+j.ota.target+(j.ota.target_is_stock?' – đang chứa firmware gốc Xiaomi':(j.ota.target_app?' – đang chứa '+j.ota.target_app+' '+j.ota.target_version:''));"
-"touchinfo.textContent='Kiểu '+j.touch.transport+' · mã hiện tại '+j.touch.last_raw+' (0x'+j.touch.last_raw.toString(16)+') · đã thấy ['+j.touch.seen.map(v=>'0x'+v.toString(16)).join(', ')+'] · lỗi '+j.touch.errors;"
-"if(!loaded){muri.value=j.mqtt.uri;muser.value=j.mqtt.user}net.textContent=!j.network.enabled?'Wi-Fi TẮT':(j.network.sta_connected?'LAN '+j.network.ip:'Điểm phát cài đặt '+j.network.ap_ssid);profiles=j.profiles;if(!loaded){lang.value=j.settings.language;sound.checked=j.settings.sound;context.checked=j.settings.context;igbt.checked=j.settings.igbt;r21.checked=j.settings.r21;badi2c.checked=j.settings.bad_i2c;tscreen.checked=j.settings.timer_screen;cookscreen.checked=j.settings.cook_screen;sclock.checked=j.settings.sleep_clock;sleep.value=j.settings.sleep;oled.value=j.settings.oled;timezone.value=j.settings.timezone;showProfile();loaded=true}setTimeout(poll,1000)}catch(e){if(String(e.message).includes('login required')){auth.hidden=false;app.hidden=true;net.textContent='Cần đăng nhập'}else{net.textContent='Lỗi trạng thái: '+e.message;setTimeout(poll,2000)}}}poll();</script></html>";
+"wstat.textContent=!j.network.enabled?'Wi-Fi đang tắt':(j.network.sta_connected?'Đã kết nối · IP '+j.network.ip:'Chưa vào mạng nhà · điểm phát '+j.network.ap_ssid);"
+"otainfo.textContent='Đang chạy '+j.firmware+' ('+j.ota.running+'). Bản mới sẽ ghi vào '+j.ota.target+(j.ota.target_is_stock?' – đang chứa firmware gốc Xiaomi':(j.ota.target_app?' – đang chứa '+j.ota.target_app+' '+j.ota.target_version:''));"
+"touchinfo.textContent=j.touch.transport+' · mã '+j.touch.last_raw+' · đã thấy ['+j.touch.seen.map(v=>'0x'+v.toString(16)).join(', ')+'] · lỗi '+j.touch.errors;"
+"net.textContent=(j.network.sta_connected?j.network.ip:'')+' · firmware '+j.firmware;"
+"if(!loaded){muri.value=j.mqtt.uri;muser.value=j.mqtt.user;let s=j.settings;lang.value=s.language;sound.checked=s.sound;context.checked=s.context;igbt.checked=s.igbt;r21.checked=s.r21;badi2c.checked=s.bad_i2c;tscreen.checked=s.timer_screen;cookscreen.checked=s.cook_screen;sclock.checked=s.sleep_clock;setv(sleep,s.sleep);setv(oled,s.oled);setv(timezone,s.timezone);loaded=true}"
+"setTimeout(poll,1000)}catch(e){net.textContent='Lỗi trạng thái: '+e.message;setTimeout(poll,2000)}}start();</script></html>";
 
 static void random_hex(char output[33])
 {
@@ -137,18 +158,16 @@ static void json_safe(char *text)
         if (*text == '"' || *text == '\\' || (unsigned char)*text < 0x20) *text = '_';
 }
 
+/*
+ * No login: the owner chose an open web page on the home network. Requests
+ * that change something still need the X-CSRF-Token header. The token is only
+ * readable by same-origin JavaScript (GET /api/session, no CORS), so a foreign
+ * web page cannot make the browser post to the cooker.
+ */
 static bool cookie_authorized(httpd_req_t *req)
 {
-    if (!settings_admin_is_configured() || s_session[0] == 0 ||
-        esp_timer_get_time() >= s_session_deadline_us) return false;
-    size_t length = httpd_req_get_hdr_value_len(req, "Cookie");
-    if (length == 0 || length > 255) return false;
-    char cookie[256];
-    if (httpd_req_get_hdr_value_str(req, "Cookie", cookie, sizeof(cookie)) != ESP_OK) return false;
-    const char *token = strstr(cookie, "MCLSESSION=");
-    if (token == NULL) return false;
-    token += strlen("MCLSESSION=");
-    return strncmp(token, s_session, 32) == 0 && (token[32] == 0 || token[32] == ';');
+    (void)req;
+    return true;
 }
 
 static bool csrf_authorized(httpd_req_t *req)
@@ -227,50 +246,13 @@ static esp_err_t root_handler(httpd_req_t *req)
     return httpd_resp_send(req, PAGE, HTTPD_RESP_USE_STRLEN);
 }
 
-static esp_err_t issue_session(httpd_req_t *req)
+/* Hands the CSRF token to same-origin JavaScript; no password involved. */
+static esp_err_t session_handler(httpd_req_t *req)
 {
-    random_hex(s_session);
-    random_hex(s_csrf);
-    s_session_deadline_us = esp_timer_get_time() + 12LL * 60 * 60 * 1000000;
-    char cookie[96];
-    snprintf(cookie, sizeof(cookie), "MCLSESSION=%s; HttpOnly; SameSite=Strict; Path=/", s_session);
-    httpd_resp_set_hdr(req, "Set-Cookie", cookie);
     char response[96];
     snprintf(response, sizeof(response), "{\"ok\":true,\"csrf\":\"%s\"}", s_csrf);
     return json(req, response);
 }
-
-static esp_err_t login_handler(httpd_req_t *req)
-{
-    if (esp_timer_get_time() < s_login_blocked_until_us)
-        return error(req, "429 Too Many Requests", "login temporarily blocked");
-    char body[BODY_MAX], password[64];
-    if (receive_body(req, body) != ESP_OK || !form_value(body, "password", password, sizeof(password)))
-        return error(req, "400 Bad Request", "password required");
-    if (!settings_admin_verify(password)) {
-        ++s_login_failures;
-        if (s_login_failures >= 5) {
-            const unsigned seconds = s_login_failures >= 9 ? 30 : 2U << (s_login_failures - 5);
-            s_login_blocked_until_us = esp_timer_get_time() + (int64_t)seconds * 1000000;
-        }
-        return error(req, "401 Unauthorized", "bad password");
-    }
-    s_login_failures = 0;
-    s_login_blocked_until_us = 0;
-    return issue_session(req);
-}
-
-static esp_err_t setup_handler(httpd_req_t *req)
-{
-    if (settings_admin_is_configured()) return error(req, "409 Conflict", "already configured");
-    char body[BODY_MAX], password[64];
-    if (receive_body(req, body) != ESP_OK || !form_value(body, "password", password, sizeof(password)))
-        return error(req, "400 Bad Request", "password required");
-    const esp_err_t err = settings_admin_set(password);
-    if (err != ESP_OK) return error(req, "400 Bad Request", esp_err_to_name(err));
-    return issue_session(req);
-}
-
 static esp_err_t status_handler(httpd_req_t *req)
 {
     if (!cookie_authorized(req)) return error(req, "401 Unauthorized", "login required");
@@ -552,8 +534,7 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/mqtt", .method = HTTP_POST, .handler = mqtt_handler},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = ota_handler},
     {.uri = "/", .method = HTTP_GET, .handler = root_handler},
-    {.uri = "/api/login", .method = HTTP_POST, .handler = login_handler},
-    {.uri = "/api/setup", .method = HTTP_POST, .handler = setup_handler},
+    {.uri = "/api/session", .method = HTTP_GET, .handler = session_handler},
     {.uri = "/api/status", .method = HTTP_GET, .handler = status_handler},
     {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_handler},
     {.uri = "/api/settings", .method = HTTP_POST, .handler = settings_handler},
@@ -562,6 +543,7 @@ static const httpd_uri_t ROUTES[] = {
 
 esp_err_t web_server_prod_start(void)
 {
+    random_hex(s_csrf);
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 10240;
     config.max_uri_handlers = 12;

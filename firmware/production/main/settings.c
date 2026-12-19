@@ -100,7 +100,7 @@ static void load_defaults(void)
     s_settings.schema = COOKER_SETTINGS_SCHEMA;
     s_settings.language = LANG_VI;     /* ZCL01M fork: Vietnamese by default */
     s_settings.sound_enabled = 1;
-    s_settings.show_context_value = 1;
+    s_settings.show_context_value = 0; /* ZCL01M fork: clean POWER screen */
     s_settings.show_igbt = 0;
     s_settings.timer_screen_mode = TIMER_SCREEN_AUTO;
     s_settings.sleep_minutes = COOKER_DEFAULT_SLEEP_MIN;
@@ -109,7 +109,7 @@ static void load_defaults(void)
     s_settings.show_sleep_clock = 1;
     s_settings.wifi_enabled = 0;
     s_settings.show_i2c_debug = 0;
-    s_settings.keep_oled_on_while_cooking = 0;
+    s_settings.keep_oled_on_while_cooking = 1; /* ZCL01M: screen stays on while cooking */
     s_settings.show_r21 = 0;
     s_settings.show_bad_i2c_count = 0;
     s_settings.crc32 = settings_crc(&s_settings);

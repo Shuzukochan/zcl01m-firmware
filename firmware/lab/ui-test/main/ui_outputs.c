@@ -1057,11 +1057,24 @@ static void oled_make_version(const char *firmware_title, const char *firmware_v
 static void oled_make_sleep_clock(const char *text, unsigned y, unsigned alignment)
 {
     memset(s_oled_frame, 0, sizeof(s_oled_frame));
-    const int width = oled_text_width(text, 1, false);
+    /* Largest scale that still fits the 64x48 panel, so the clock is readable
+     * from across the kitchen. The caller's y (0..41) and alignment keep
+     * drifting the digits against burn-in; y is mapped into the free rows. */
+    unsigned scale_x = 1, scale_y = 1;
+    for (unsigned s = 3; s > 1; --s) {
+        if (oled_text_width(text, s, false) <= OLED_WIDTH) { scale_x = s; break; }
+    }
+    scale_y = scale_x + 1U;
+    while (scale_y > 1U && oled_text_height(text, scale_y) > OLED_HEIGHT / 2) --scale_y;
+    if (scale_y < scale_x) scale_y = scale_x;
+    const int width = oled_text_width(text, scale_x, false);
+    const int height = oled_text_height(text, scale_y);
     int x = (OLED_WIDTH - width) / 2;
     if (alignment == 1) x = 0;
     else if (alignment == 2) x = OLED_WIDTH - width;
-    oled_draw_scaled_text(text, x, (int)y, 1, 1);
+    const int free_rows = OLED_HEIGHT - height;
+    const int top = free_rows > 0 ? (int)(y % 42U) * free_rows / 41 : 0;
+    oled_draw_scaled_text(text, x, top, scale_x, scale_y);
 }
 
 static void oled_make_text(const char *lines[UI_OLED_TEXT_LINES])

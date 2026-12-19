@@ -1,6 +1,6 @@
 # Build manifest / Bản kê build
 
-Release: **1.1.4** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
+Release: **1.1.14** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
 (Unicore) · Build date 2026-12-19
 
 The app header embeds compile metadata, so a clean rebuild on another machine may
@@ -12,10 +12,39 @@ ra SHA-256 khác dù cùng kích thước và cùng mã nguồn.
 ## App image
 
 - File: `build/zcl01m_firmware.bin`
-- Size: `1036928` bytes (`0xFD280`)
-- SHA-256: `1321f873bab2cdad58e130682e08132ff93f321fa8912c8a33016e4c4ae21696`
-- ESP image validation hash: `87ead6fc627350f77288f8d7a8205822a6aead18c822be12e0974ae414e2b4cc`
-- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `404864` bytes free.
+- Size: `1036048` bytes (`0xFCF10`)
+- SHA-256: `862a7fb14b690dbfe05b837b1b946e0d41cd5285ccf78220e438383122d51079`
+- ESP image validation hash: `b63b4c6c60282cf875f69abeb9d12080c1240c753d2fc658917d94d1525e9207`
+- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `405744` bytes free.
+
+## Changes in 1.1.14 / Thay đổi trong 1.1.14
+
+- MENU toggles: first press opens the home menu, a second press returns to the POWER screen.
+  MENU bật/tắt: bấm lần 1 mở menu chính, bấm lần 2 về màn CÔNG SUẤT.
+- Web page without password (owner's choice); changes still need the same-origin CSRF token.
+  Trang web không cần mật khẩu (theo lựa chọn của chủ); thao tác thay đổi vẫn cần mã CSRF cùng nguồn.
+- Gear 0 and Pause stop the power board fully (silent); resume restarts with the cold ramp. The knob can retarget while gear 0 or its resume is pending.
+  Mức 0 và Tạm dừng ngắt hẳn bo công suất (im lặng); nấu tiếp khởi động lại từ đầu. Có thể xoay núm ngay cả khi đang chờ về 0 hoặc chờ nấu tiếp.
+- After a session ends (hold-cancel, timer done, fault cleared) the screen returns to POWER at gear 0.
+  Khi kết thúc phiên nấu (giữ hủy, hết giờ, xóa lỗi) màn hình về CÔNG SUẤT mức 0.
+- Home menu no longer lists POWER (it is the default screen); debug items are hidden from the on-cooker SETUP menu (web page only); the bottom temperature readout is off by default.
+  Menu chính bỏ mục CÔNG SUẤT (đã là màn mặc định); các mục gỡ lỗi ẩn khỏi CÀI ĐẶT trên bếp (chỉ chỉnh trên web); mặc định không hiện nhiệt độ đáy nồi.
+- Short cooker menu: T°C, Wi-Fi and factory reset (presets removed); every other setting moved to a tidied web page (status tiles, debug folded away). Larger sleep clock.
+  Menu trên bếp rút gọn: T°C, Wi-Fi, khôi phục (bỏ cài sẵn); các cài đặt còn lại chỉnh trên trang web đã sắp xếp lại (ô trạng thái, gỡ lỗi thu gọn). Đồng hồ khi ngủ chữ to.
+- The POWER gear blinks while selected but not cooking and turns steady once cooking starts.
+  Số mức lửa nhấp nháy khi mới chọn mà chưa nấu, đứng yên khi bắt đầu nấu.
+- T°C on R28=01 boards: phase hysteresis 8 °C; hold restarts only 2 °C below target after 15 s off (no start/stop chatter). Screen stays on while cooking by default.
+  T°C trên bo R28=01: độ trễ chuyển giai đoạn 8 °C; khi giữ nhiệt chỉ đun lại khi thấp hơn mức đặt 2 °C và đã nghỉ 15 giây (không bật tắt liên tục). Mặc định giữ màn hình sáng khi nấu.
+
+## Changes in 1.1.6 / Thay đổi trong 1.1.6
+
+- Power-up and wake open the POWER screen at gear 0: turn the knob, press the centre button to cook; gear 0 does not start.
+  Khi cắm điện và khi thức dậy, bếp vào thẳng màn CÔNG SUẤT mức 0: xoay núm, bấm nút giữa để nấu; mức 0 không bật bếp.
+
+## Changes in 1.1.5 / Thay đổi trong 1.1.5
+
+- MENU key opens the home menu and never stops heating; hold the centre button (or touch both keys) to cancel.
+  Phím MENU mở menu chính, không bao giờ dừng nấu; giữ nút giữa (hoặc chạm cả hai phím) để huỷ.
 
 ## Changes in 1.1.4 / Thay đổi trong 1.1.4
 
