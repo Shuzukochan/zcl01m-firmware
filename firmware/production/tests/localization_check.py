@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "main"
 OUTPUTS = ROOT.parents[1] / "firmware" / "lab" / "ui-test" / "main" / "ui_outputs.c"
 README = ROOT.parents[1] / "README.md"
+README_EN = ROOT.parents[1] / "README.en.md"
 
 
 def fail(message: str) -> None:
@@ -179,12 +180,15 @@ def main() -> int:
         fail("R20 warning is still hard-coded in English")
 
     readme = README.read_text(encoding="utf-8")
-    for heading in ("## English", "## Tiếng Việt"):
-        if heading not in readme:
-            fail(f"README is missing the {heading} section")
-    for phrase in ("0x170000", "idf.ps1", "R28", "TIẾNG VIỆT"):
-        if phrase not in readme:
-            fail(f"README does not document {phrase}")
+    if not README_EN.is_file():
+        fail("README.en.md is missing")
+    readme_en = README_EN.read_text(encoding="utf-8")
+    if "README.en.md" not in readme or "README.md" not in readme_en:
+        fail("README.md and README.en.md must link to each other")
+    for name, text in (("README.md", readme), ("README.en.md", readme_en)):
+        for phrase in ("0x170000", "idf.ps1", "R28", "TIẾNG VIỆT"):
+            if phrase not in text:
+                fail(f"{name} does not document {phrase}")
     print(f"LOCALIZATION CHECK: PASS ({len(used_codepoints)} CJK glyphs, "
           f"{len(set(localized_strings))} Chinese strings, "
           f"{len(set(russian_strings))} Russian strings, Vietnamese table, bilingual README, no scrolling)")
