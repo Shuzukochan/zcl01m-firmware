@@ -423,12 +423,15 @@ def main() -> int:
             "startup_service_valid_mask" in power_header and
             "return required_result;" in power,
             "boot capabilities and cooking events have compact UART evidence while R2C-R2F stay best-effort")
-    require("#define COOKER_MANUAL_PAUSE_TIMEOUT_MS   (2U * 60U * 60U * 1000U)" in config and
+    require("#define COOKER_MANUAL_PAUSE_TIMEOUT_MS   (5U * 60U * 1000U)" in config and
+            "#define COOKER_ZERO_GEAR_TIMEOUT_MS      (5U * 60U * 1000U)" in config and
             "update_manual_pause_timeout_locked" in engine and
+            "update_power_zero_timeout_locked" in engine and
             'begin_normal_stop_locked("PAUSE TIMEOUT", false)' in engine and
+            'begin_normal_stop_locked("ZERO TIMEOUT", false)' in engine and
             "s_status.state != COOK_STATE_PAUSED" in engine and
             "powerboard_control_pause()" in engine and "PB_STATE_PAUSED" in power,
-            "manual Pause uses active zero and performs a full Stop after two hours")
+            "manual Pause and untimed POWER gear-0 perform a full Stop after five minutes")
     require("stage->gear > COOKER_MAX_GEAR" in settings and
             "stage->mode == COOK_MODE_POWER && stage->gear == 0" not in settings and
             "gear < 0 || gear > 99" in web,

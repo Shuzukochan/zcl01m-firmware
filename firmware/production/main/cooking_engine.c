@@ -56,6 +56,7 @@ static int64_t s_run_started_us;
 static int64_t s_complete_notice_since_us;
 static int64_t s_delayed_due_mono_us;
 static int64_t s_manual_pause_since_us;
+static int64_t s_power_zero_since_us;
 static int64_t s_heating_accumulator_us;
 static int64_t s_active_zero_accumulator_us;
 static int64_t s_profile_zero_accumulator_us;
@@ -307,6 +308,7 @@ static void set_fault_locked(cooker_fault_t fault, const char *detail)
     s_igbt_warning_last_beep_us = 0;
     s_status.pause_remaining_s = 0;
     s_manual_pause_since_us = 0;
+    s_power_zero_since_us = 0;
     s_i2c_bad_session_active = false;
     s_status.i2c_bad_session_count = 0;
     strlcpy(s_status.detail, detail == NULL ? cooking_fault_name(fault) : detail,
@@ -449,6 +451,7 @@ static esp_err_t begin_run_locked(void)
     s_waiting_pan_before_start = false;
     s_pan_return_waiting_output = false;
     s_no_pan_since_us = 0;
+    s_power_zero_since_us = 0;
     s_run_started_us = esp_timer_get_time();
     reset_session_timing_locked();
     s_timer_accumulator_us = 0;
@@ -495,6 +498,7 @@ static void begin_normal_stop_locked(const char *reason, bool complete)
     sound_cancel(SOUND_IGBT_WARNING);
     s_status.pause_remaining_s = 0;
     s_manual_pause_since_us = 0;
+    s_power_zero_since_us = 0;
     if (!complete) s_status.timer_remaining_s = s_status.timer_last_s;
     s_no_pan_since_us = 0;
     s_no_pan_announced = false;
@@ -679,6 +683,26 @@ static void update_manual_pause_timeout_locked(int64_t now_us)
         return;
     }
     s_status.pause_remaining_s = (uint32_t)((timeout_us - elapsed_us + 999999LL) / 1000000LL);
+}
+
+static void update_power_zero_timeout_locked(int64_t now_us)
+{
+    const bool power_zero = s_status.state == COOK_STATE_COOKING &&
+        s_status.mode == COOK_MODE_POWER && !s_status.timer_enabled &&
+        s_status.selected_gear == 0 && s_active_zero &&
+        !s_status.transition_pending;
+    if (!power_zero) {
+        s_power_zero_since_us = 0;
+        return;
+    }
+    if (s_power_zero_since_us == 0) {
+        s_power_zero_since_us = now_us;
+        return;
+    }
+    const int64_t timeout_us = (int64_t)COOKER_ZERO_GEAR_TIMEOUT_MS * 1000LL;
+    if (now_us - s_power_zero_since_us >= timeout_us) {
+        begin_normal_stop_locked("ZERO TIMEOUT", false);
+    }
 }
 
 static void update_session_time_buckets_locked(const powerboard_status_t *pb,
@@ -1437,6 +1461,7 @@ static void engine_task(void *arg)
         }
         apply_power_status_locked(&pb, now);
         update_manual_pause_timeout_locked(now);
+        update_power_zero_timeout_locked(now);
         update_session_time_buckets_locked(&pb, delta, now);
         update_timer_locked(delta);
         update_temperature_locked(now);

@@ -463,6 +463,13 @@ static void store_register(uint8_t reg, uint8_t value, esp_err_t err)
     if (err == ESP_OK) {
         s_status.registers[bit] = value;
         s_status.valid_mask |= (uint16_t)(1U << bit);
+        if (reg == 0x21 && s_ntc_family == NTC_FAMILY_DIRECT &&
+            (s_status.valid_mask & (1U << 6)) != 0) {
+            /* R26 is read before R21 in the heartbeat order; refresh the
+             * derived legacy output-ack byte from this cycle's R21 so neither
+             * heat confirmation nor pot-lift detection lags by 500 ms. */
+            s_status.registers[6] = legacy_r26_locked(0);
+        }
         if (reg == 0x28 && s_ntc_family == NTC_FAMILY_UNKNOWN) {
             s_ntc_family = value <= 2U ? NTC_FAMILY_DIRECT : NTC_FAMILY_LUT;
             /* Re-convert any temperature read before the board type was known. */
@@ -502,7 +509,9 @@ static esp_err_t read_and_store(uint8_t reg)
 static void capture_start_incident_locked(const char *reason,
                                           powerboard_state_t previous_state)
 {
-    if (reason == NULL || strcmp(reason, "START TIMEOUT") != 0 ||
+    if (reason == NULL ||
+        (strcmp(reason, "START TIMEOUT") != 0 &&
+         strstr(reason, "TIMEOUT") == NULL) ||
         s_status.start_incident.valid) {
         return;
     }
@@ -701,9 +710,17 @@ static void begin_transition_locked(powerboard_transition_t kind,
 static uint32_t transition_timeout_ms_locked(void)
 {
     /* The first actual heat request after a zero-output wait is still a Start
-     * at the hardware boundary, even when the UI calls it Resume. */
-    return (s_status.transition_kind == PB_TRANSITION_START ||
-            (!s_heating_session_established && s_status.transition_requested_gear != 0)) ?
+     * at the hardware boundary, even when the UI calls it Resume. When
+     * MCL02M_ZERO_OUTPUT_FULL_STOP is enabled, every zero-output state stops
+     * the power board completely, so every nonzero Resume / Pan-Return-Resume
+     * is also a cold Start and needs the full Start confirmation window. */
+#if MCL02M_ZERO_OUTPUT_FULL_STOP
+    const bool cold_heat = s_status.transition_requested_gear != 0;
+#else
+    const bool cold_heat = !s_heating_session_established &&
+                           s_status.transition_requested_gear != 0;
+#endif
+    return (s_status.transition_kind == PB_TRANSITION_START || cold_heat) ?
            MCL02M_START_CONFIRM_TIMEOUT_MS : MCL02M_TRANSITION_CONFIRM_TIMEOUT_MS;
 }
 
@@ -720,8 +737,14 @@ static void finish_transition_locked(void)
     s_status.transition_pending = false;
     s_status.transition_command_transmitted = false;
     s_zero_output_off_samples = 0;
-    if (confirmed_gear != 0) s_heating_session_established = true;
-    else s_no_pan_samples = 0; /* A zero-output interruption ends the old candidate. */
+    if (confirmed_gear != 0) {
+        s_heating_session_established = true;
+    } else {
+        s_no_pan_samples = 0; /* A zero-output interruption ends the old candidate. */
+#if MCL02M_ZERO_OUTPUT_FULL_STOP
+        s_heating_session_established = false;
+#endif
+    }
     s_status.transition_confirmed_generation = s_status.transition_generation;
     s_status.confirmed_state = requested_state;
     s_status.confirmed_gear = confirmed_gear;
@@ -1114,17 +1137,26 @@ static void update_time_and_safety(int64_t now_us)
     }
     if (s_status.transition_pending && s_status.transition_command_transmitted &&
         s_transition_deadline_us != 0 && now_us >= s_transition_deadline_us) {
-        const char *reason = "TRANSITION TIMEOUT";
-        switch (s_status.transition_kind) {
-        case PB_TRANSITION_START: reason = "START TIMEOUT"; break;
-        case PB_TRANSITION_ACTIVE_ZERO: reason = "ZERO ACK TIMEOUT"; break;
-        case PB_TRANSITION_PAUSE: reason = "PAUSE ACK TIMEOUT"; break;
-        case PB_TRANSITION_RESUME: reason = "RESUME TIMEOUT"; break;
-        case PB_TRANSITION_PAN_RETURN_HOLD: reason = "PAN HOLD TIMEOUT"; break;
-        case PB_TRANSITION_PAN_RETURN_RESUME: reason = "PAN RESUME TIMEOUT"; break;
-        default: break;
+        const bool r20_no_pan = (s_status.valid_mask & (1U << 0)) != 0 &&
+                                s_status.registers[0] == 0x02;
+        if (r20_no_pan &&
+            (s_status.transition_kind == PB_TRANSITION_PAN_RETURN_HOLD ||
+             s_status.transition_kind == PB_TRANSITION_PAN_RETURN_RESUME ||
+             s_status.transition_kind == PB_TRANSITION_RESUME)) {
+            enter_no_pan_locked("PAN LOST");
+        } else {
+            const char *reason = "TRANSITION TIMEOUT";
+            switch (s_status.transition_kind) {
+            case PB_TRANSITION_START: reason = "START TIMEOUT"; break;
+            case PB_TRANSITION_ACTIVE_ZERO: reason = "ZERO ACK TIMEOUT"; break;
+            case PB_TRANSITION_PAUSE: reason = "PAUSE ACK TIMEOUT"; break;
+            case PB_TRANSITION_RESUME: reason = "RESUME TIMEOUT"; break;
+            case PB_TRANSITION_PAN_RETURN_HOLD: reason = "PAN HOLD TIMEOUT"; break;
+            case PB_TRANSITION_PAN_RETURN_RESUME: reason = "PAN RESUME TIMEOUT"; break;
+            default: break;
+            }
+            fault_locked(reason);
         }
-        fault_locked(reason);
     }
     if (s_status.state == PB_STATE_HEARTBEAT_GAP && now_us >= s_heartbeat_gap_deadline_us) {
         fault_locked("HB GAP END");

@@ -901,7 +901,7 @@ def retained_resume_first_gear(target: int, heating_established: bool = True) ->
 
 
 def manual_pause_state(elapsed_s: int) -> str:
-    return "STOPPED" if elapsed_s >= 2 * 60 * 60 else "PAUSED"
+    return "STOPPED" if elapsed_s >= 5 * 60 else "PAUSED"
 
 
 def complete_notice_state(elapsed_ms: int) -> str:
@@ -1602,8 +1602,8 @@ def run() -> None:
     assert active_zero_command("ACTIVE_ZERO") == (0x81, 0, 0)
     assert active_zero_command("PAUSED") == (0x81, 0, 0)
     assert active_zero_command("STOPPED") == (0, 0, 0)
-    assert manual_pause_state(2 * 60 * 60 - 1) == "PAUSED"
-    assert manual_pause_state(2 * 60 * 60) == "STOPPED"
+    assert manual_pause_state(5 * 60 - 1) == "PAUSED"
+    assert manual_pause_state(5 * 60) == "STOPPED"
     assert complete_notice_state(59_999) == "COMPLETE"
     assert complete_notice_state(60_000) == "IDLE"
     assert configure_mode("IDLE") == ("READY", True)

@@ -18,6 +18,7 @@ void test_engine_tick(void) {
     if (update_schedule_locked(host_now_us)) powerboard_control_get_status(&pb);
     apply_power_status_locked(&pb, host_now_us);
     update_manual_pause_timeout_locked(host_now_us);
+    update_power_zero_timeout_locked(host_now_us);
     update_timer_locked(100000);
     update_temperature_locked(host_now_us);
     renew_cooking_lease_locked();

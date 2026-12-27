@@ -1,7 +1,7 @@
 # Build manifest / Bản kê build
 
-Release: **1.1.14** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
-(Unicore) · Build date 2026-12-19
+Release: **1.1.15** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
+(Unicore) · Build date 2026-12-27
 
 The app header embeds compile metadata, so a clean rebuild on another machine may
 produce a different SHA-256 with the same size and source.
@@ -12,10 +12,20 @@ ra SHA-256 khác dù cùng kích thước và cùng mã nguồn.
 ## App image
 
 - File: `build/zcl01m_firmware.bin`
-- Size: `1036048` bytes (`0xFCF10`)
-- SHA-256: `862a7fb14b690dbfe05b837b1b946e0d41cd5285ccf78220e438383122d51079`
-- ESP image validation hash: `b63b4c6c60282cf875f69abeb9d12080c1240c753d2fc658917d94d1525e9207`
-- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `405744` bytes free.
+- Size: `1036272` bytes (`0xFCFF0`)
+- SHA-256: `d2a1587bd37cacae51f392fe37cbed9ecc6411df9bbadde3bd8616790c274387`
+- ESP image validation hash: `342df38639396c2f6fbc5768a50b8478f34cbc776bf921f49a7a9fd8c78eab82`
+- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `405520` bytes free.
+
+## Changes in 1.1.15 / Thay đổi trong 1.1.15
+
+- Issue #1: Manual Pause and untimed POWER gear 0 now automatically stop the cooking session after 5 minutes (instead of 2 hours / 8 hours) so lifting the pot while paused no longer leaves the cooker hanging indefinitely.
+  Issue #1: Tạm dừng và mức công suất 0 (không hẹn giờ) tự động kết thúc phiên nấu sau 5 phút (thay vì 2 giờ / 8 giờ), tránh tình trạng nhấc nồi ra khi đang tạm dừng bị treo màn hình.
+- Issue #2: Fixed false `EPB` faults when lifting or returning a pot at high gear (e.g. gear 99) on ZCL01M (`R28 = 01`) boards:
+  - Full-stop zero output (`MCL02M_ZERO_OUTPUT_FULL_STOP`) now resets `s_heating_session_established` and grants the full 8-second Start confirmation window to Resume / Pan-Return-Resume transitions.
+  - Derived legacy `R26` is refreshed immediately when `R21` is read in the same heartbeat cycle (removing 500 ms stale lag).
+  - If a Resume or Pan-Return transition times out while `R20 = 0x02` (no pan), the controller returns to `NO_PAN` instead of latching `EPB`, and any transition timeout is recorded in `start_incident` for diagnostics.
+  Issue #2: Sửa lỗi báo nhầm `EPB` khi nhấc/đặt lại nồi ở mức cao (như mức 99) trên bo ZCL01M (`R28 = 01`): cấp đủ 8 giây xác nhận cho Resume/Pan-Return sau khi ngắt hẳn bo, cập nhật `R26` ngay trong cùng chu kỳ đọc `R21`, và quay về `NO_PAN` thay vì báo lỗi `EPB` nếu hết thời gian chuyển tiếp khi `R20 = 0x02`.
 
 ## Changes in 1.1.14 / Thay đổi trong 1.1.14
 

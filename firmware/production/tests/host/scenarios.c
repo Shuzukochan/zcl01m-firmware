@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
         assert(cook().state == COOK_STATE_COMPLETE);
     } else if (!strcmp(scenario, "pause_two_hour_limit")) {
         start_zero(); test_engine_pause(); test_pb_transmit(); feedback(0, 0); feedback(0, 0);
-        host_now_us += 7200000000LL; test_engine_tick();
+        host_now_us += 300000000LL; test_engine_tick();
         assert(cook().state == COOK_STATE_STOPPING && cook().fault == FAULT_NONE);
         feedback(0, 0); feedback(0, 0); assert(cook().state == COOK_STATE_IDLE);
     } else if (!strcmp(scenario, "igbt_requires_fresh_samples")) {
