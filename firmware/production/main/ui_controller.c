@@ -1166,8 +1166,10 @@ static void central_short(void)
     case VIEW_WIFI_MENU:
         if (s_wifi_selection == 0) toggle_wifi();
         else if (s_wifi_selection == 1) s_view = VIEW_WIFI_STATUS;
-        else if (s_wifi_selection == 2) s_view = VIEW_WIFI_SETUP;
-        else s_view = VIEW_WIFI_PASSWORD;
+        else if (s_wifi_selection == 2) {
+            network_prod_enable_setup_ap();
+            s_view = VIEW_WIFI_SETUP;
+        } else s_view = VIEW_WIFI_PASSWORD;
         break;
     case VIEW_WIFI_STATUS:
     case VIEW_WIFI_SETUP:
@@ -1416,7 +1418,10 @@ static void ui_task(void *arg)
     cook_state_t previous_state = COOK_STATE_IDLE;
     for (;;) {
         ui_input_event_t event;
-        if (ui_inputs_get_event(&event, pdMS_TO_TICKS(100))) input_event(&event);
+        if (ui_inputs_get_event(&event, pdMS_TO_TICKS(100))) {
+            input_event(&event);
+            while (ui_inputs_get_event(&event, 0)) input_event(&event);
+        }
         cooker_snapshot_t status;
         app_settings_t settings;
         cooking_engine_get_snapshot(&status);

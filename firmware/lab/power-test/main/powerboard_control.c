@@ -1730,6 +1730,7 @@ static void control_task(void *arg)
             interrupted = true;
 
         if (!interrupted) {
+            advance_ramp();
             xSemaphoreTake(s_status_lock, portMAX_DELAY);
             const powerboard_state_t command_state = s_status.state;
             const uint8_t gear = s_status.applied_gear;
@@ -1894,7 +1895,6 @@ static void control_task(void *arg)
         const bool next_recovery_cycle = s_status.i2c_recovery_active;
         xSemaphoreGive(s_status_lock);
 
-        advance_ramp();
         emit_status();
 #if MCL02M_POWER_SWEEP_BUILD
         emit_sweep_status(read_attempt_mask, read_error_mask,
@@ -2219,8 +2219,12 @@ esp_err_t powerboard_control_set_gear(unsigned gear)
                 begin_transition_locked(PB_TRANSITION_ACTIVE_ZERO,
                                         PB_STATE_ACTIVE_ZERO, 0);
             } else if (new_target != 0) {
-                begin_transition_locked(PB_TRANSITION_RESUME, PB_STATE_HEATING,
-                                        retained_resume_first_gear(effective_target));
+                const uint8_t first_gear = retained_resume_first_gear(effective_target);
+                if (zero_pending ||
+                    s_status.transition_requested_gear != first_gear) {
+                    begin_transition_locked(PB_TRANSITION_RESUME, PB_STATE_HEATING,
+                                            first_gear);
+                }
             }
             xSemaphoreGive(s_status_lock);
             if (s_control_task != NULL) xTaskNotifyGive(s_control_task);

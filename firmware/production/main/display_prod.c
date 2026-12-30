@@ -37,6 +37,7 @@ typedef enum {
 } transient_image_t;
 
 static SemaphoreHandle_t s_lock;
+static TaskHandle_t s_display_task;
 static bool s_overlay;
 static overlay_kind_t s_overlay_kind;
 static char s_overlay_lines[UI_OLED_TEXT_LINES][DISPLAY_LINE_BYTES];
@@ -71,6 +72,11 @@ static const uint8_t s_blank_frame[OLED_ASSET_FRAME_BYTES] = {0};
 
 _Static_assert(OLED_ASSET_FRAME_BYTES == UI_OLED_BITMAP_BYTES,
                "OLED asset and driver frame sizes must match");
+
+static void notify_display(void)
+{
+    if (s_display_task != NULL) xTaskNotifyGive(s_display_task);
+}
 
 static bool active_picture_state(cook_state_t state)
 {
@@ -597,7 +603,7 @@ static void display_task(void *arg)
             }
 #endif
         }
-        vTaskDelay(pdMS_TO_TICKS(250));
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250));
     }
 }
 
@@ -619,7 +625,7 @@ esp_err_t display_prod_init(void)
     s_next_ready_image = 0;
     s_igbt_warning_snooze_until_us = 0;
     s_awake = true;
-    return xTaskCreate(display_task, "display", 4096, NULL, 3, NULL) == pdPASS ?
+    return xTaskCreate(display_task, "display", 4096, NULL, 3, &s_display_task) == pdPASS ?
            ESP_OK : ESP_ERR_NO_MEM;
 }
 
@@ -632,6 +638,7 @@ void display_prod_activity(void)
         s_awake = true;
     }
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 bool display_prod_is_awake(void)
@@ -648,6 +655,7 @@ void display_prod_dismiss_transient(void)
     set_transient_locked(TRANSIENT_NONE, 0, esp_timer_get_time());
     s_cookware_notice_deadline_us = 0;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_snooze_igbt_warning(void)
@@ -656,6 +664,7 @@ void display_prod_snooze_igbt_warning(void)
     s_igbt_warning_snooze_until_us = esp_timer_get_time() +
         (int64_t)COOKER_IGBT_WARNING_RESHOW_MS * 1000LL;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_show_confirm(void)
@@ -663,6 +672,7 @@ void display_prod_show_confirm(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     set_transient_locked(TRANSIENT_CONFIRM, COOKER_IMAGE_CONFIRM_MS, esp_timer_get_time());
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_show_cancel(void)
@@ -670,6 +680,7 @@ void display_prod_show_cancel(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     set_transient_locked(TRANSIENT_CANCEL, COOKER_IMAGE_CANCEL_MS, esp_timer_get_time());
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_show_wifi_present(void)
@@ -678,6 +689,7 @@ void display_prod_show_wifi_present(void)
     set_transient_locked(TRANSIENT_WIFI_PRESENT, COOKER_IMAGE_WIFI_PRESENT_MS,
                          esp_timer_get_time());
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_overlay(const char *lines[UI_OLED_TEXT_LINES])
@@ -695,6 +707,7 @@ void display_prod_set_overlay(const char *lines[UI_OLED_TEXT_LINES])
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_menu_overlay(unsigned index, const char *label, const char *subtitle)
@@ -710,6 +723,7 @@ void display_prod_set_menu_overlay(unsigned index, const char *label, const char
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_number_overlay(unsigned value)
@@ -732,6 +746,7 @@ void display_prod_set_focus_overlay(const char *top_left, const char *top_right,
     s_overlay_degree = degree;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_temperature_edit_overlay(unsigned setpoint_c, unsigned current_c,
@@ -749,6 +764,7 @@ void display_prod_set_temperature_edit_overlay(unsigned setpoint_c, unsigned cur
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_time_editor_overlay(const char *title, const char *value,
@@ -764,6 +780,7 @@ void display_prod_set_time_editor_overlay(const char *title, const char *value,
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_info_overlay(unsigned voltage_v, unsigned ntc_c, unsigned igbt_c, bool valid)
@@ -781,6 +798,7 @@ void display_prod_set_info_overlay(unsigned voltage_v, unsigned ntc_c, unsigned 
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_set_version_overlay(const char *firmware_title,
@@ -799,14 +817,18 @@ void display_prod_set_version_overlay(const char *firmware_title,
     s_overlay_degree = false;
     s_overlay = true;
     xSemaphoreGive(s_lock);
+    notify_display();
 }
 
 void display_prod_clear_overlay(void)
 {
+    bool changed = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_overlay) {
         s_overlay = false;
         s_last_activity_us = esp_timer_get_time();
+        changed = true;
     }
     xSemaphoreGive(s_lock);
+    if (changed) notify_display();
 }

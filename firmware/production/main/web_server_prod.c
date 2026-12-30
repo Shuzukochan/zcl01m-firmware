@@ -123,7 +123,7 @@ static const char PAGE[] =
 "tbottom.textContent=v?c.bottom_c+'°C':'–';tigbt.textContent=v?c.igbt_c+'°C':'–';tvolt.textContent=v?c.voltage_v+' V':'–';ttimer.textContent=c.timer_enabled?mmss(c.timer_s):'Tắt';"
 "if(dbgd.open)el('status').textContent=JSON.stringify(j,null,2);"
 "mstat.textContent=!j.mqtt.configured?'Chưa cài đặt':(j.mqtt.connected?'Đã kết nối '+j.mqtt.uri:'Chưa kết nối được '+j.mqtt.uri);"
-"wstat.textContent=!j.network.enabled?'Wi-Fi đang tắt':(j.network.sta_connected?'Đã kết nối · IP '+j.network.ip:'Chưa vào mạng nhà · điểm phát '+j.network.ap_ssid);"
+"wstat.textContent=!j.network.enabled?'Wi-Fi đang tắt':(j.network.sta_connected?'Đã kết nối · IP '+j.network.ip+(j.network.ap_ready?' · AP đang mở':''):(j.network.ap_ready?'Chưa vào mạng nhà · điểm phát '+j.network.ap_ssid:'Đang kết nối Wi-Fi nhà…'));"
 "otainfo.textContent='Đang chạy '+j.firmware+' ('+j.ota.running+'). Bản mới sẽ ghi vào '+j.ota.target+(j.ota.target_is_stock?' – đang chứa firmware gốc Xiaomi':(j.ota.target_app?' – đang chứa '+j.ota.target_app+' '+j.ota.target_version:''));"
 "touchinfo.textContent=j.touch.transport+' · mã '+j.touch.last_raw+' · đã thấy ['+j.touch.seen.map(v=>'0x'+v.toString(16)).join(', ')+'] · lỗi '+j.touch.errors;"
 "net.textContent=(j.network.sta_connected?j.network.ip:'')+' · firmware '+j.firmware;"
@@ -345,7 +345,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              touch.errors, touch_seen);
     const int response_length = snprintf(buffers->response, sizeof(buffers->response),
              "{\"firmware\":\"%s\",\"cooker\":%s,\"powerboard\":%s,"
-             "\"network\":{\"enabled\":%s,\"sta_connected\":%s,\"ip\":\"%s\","
+             "\"network\":{\"enabled\":%s,\"sta_connected\":%s,\"ap_ready\":%s,\"ip\":\"%s\","
              "\"ap_ssid\":\"%s\",\"clock\":%s},"
              "\"settings\":{\"language\":%u,\"sound\":%s,\"context\":%s,"
              "\"igbt\":%s,\"r21\":%s,\"bad_i2c\":%s,\"timer_screen\":%s,\"cook_screen\":%s,\"sleep_clock\":%s,"
@@ -355,7 +355,8 @@ static esp_err_t status_handler(httpd_req_t *req)
              "\"telemetry_dropped\":%" PRIu32 "}",
              MCL02M_FIRMWARE_VERSION, buffers->cooker, buffers->powerboard,
              network.enabled ? "true" : "false",
-             network.sta_connected ? "true" : "false", network.sta_ip,
+             network.sta_connected ? "true" : "false",
+             network.ap_ready ? "true" : "false", network.sta_ip,
              network.ap_ssid, network.clock_synchronized ? "true" : "false",
              settings.language, settings.sound_enabled ? "true" : "false",
              settings.show_context_value ? "true" : "false",

@@ -22,7 +22,7 @@ Custom firmware for the **Xiaomi Mijia ZCL01M induction cooker** (`chunmi.ihcook
 - **Cook:** Boots directly to Power gear `0` (blinks while idle). Turn the knob and press the centre button to start.
 - **While cooking:** Short press = Pause / Resume (auto-stops after 5 min) · Long press = Stop · Turn knob = Adjust gear (gear `0` without timer also auto-stops after 5 min).
 - **Touch keys:** `TIMER` opens timer · `MENU` toggles menu (`T°C`, `WI-FI`, `FACTORY`) · Touch both keys = Cancel.
-- **Wi-Fi setup:** `MENU → WI-FI → ON` → join `ZCL01M-SETUP-xxxx` (default password `12345678`, shown under `PASSWORD`) → open `http://192.168.4.1` and enter your **2.4 GHz** Wi-Fi. Check the assigned IP under `WI-FI → STATUS`.
+- **Wi-Fi setup:** `MENU → WI-FI → ON` → join `ZCL01M-SETUP-xxxx` (default password `12345678`, shown under `PASSWORD`) → open `http://192.168.4.1` and enter your **2.4 GHz** Wi-Fi. Once connected, the setup AP turns off automatically (re-opens after 30 s if STA disconnects, or manually for 10 min via `MENU → WI-FI → SETUP`). Check the assigned IP under `WI-FI → STATUS`.
 - **Home Assistant (MQTT):** Open the cooker's IP in a browser → **Home Assistant** section → enter `mqtt://<host>:1883`, username and password → **Save MQTT**.
 - **Wi-Fi OTA:** Open the cooker's IP → **Cập nhật firmware** → select `firmware/production/build/zcl01m_firmware.bin` → **Cập nhật** (refused while cooking).
 

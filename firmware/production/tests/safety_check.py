@@ -912,7 +912,7 @@ def main() -> int:
     require("picture = oled_image_sleep_warning;" in display and
             "picture = oled_image_sleep;" in display and
             "picture != NULL" in display[display.find("if (show)"):
-                                         display.find("vTaskDelay")] and
+                                         display.find("ulTaskNotifyTake")] and
             "else if (sleep_clock)" in display,
             "sleep warning precedes Sleep and sleep2 overrides the clock for its first ten seconds")
     require("VIEW_START_AT_NO_CLOCK" in ui and

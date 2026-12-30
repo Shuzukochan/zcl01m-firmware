@@ -1,7 +1,7 @@
 # Build manifest / Bản kê build
 
-Release: **1.1.15** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
-(Unicore) · Build date 2026-12-27
+Release: **1.1.16** · ESP-IDF 6.0.2 · `espressif/mqtt` 1.2.0 · ESP32, single core
+(Unicore) · Build date 2026-12-30
 
 The app header embeds compile metadata, so a clean rebuild on another machine may
 produce a different SHA-256 with the same size and source.
@@ -12,10 +12,21 @@ ra SHA-256 khác dù cùng kích thước và cùng mã nguồn.
 ## App image
 
 - File: `build/zcl01m_firmware.bin`
-- Size: `1036272` bytes (`0xFCFF0`)
-- SHA-256: `d2a1587bd37cacae51f392fe37cbed9ecc6411df9bbadde3bd8616790c274387`
-- ESP image validation hash: `342df38639396c2f6fbc5768a50b8478f34cbc776bf921f49a7a9fd8c78eab82`
-- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `405520` bytes free.
+- Size: `1037648` bytes (`0xFD550`)
+- SHA-256: `63164a1d7789bd54263c64d4a244bf2d793e6b48ed3a20956cb63a0e9335c732`
+- ESP image validation hash: `22f688306015dbbccfad97ed04d52473bbb48887f76f21bbcafb2e790e6dd5b6`
+- Slot size: `0x160000` bytes (`ota_0` or `ota_1`); image fits with `404144` bytes free.
+
+## Changes in 1.1.16 / Thay đổi trong 1.1.16
+
+- Smart Setup AP (`ZCL01M-SETUP-xxxx`): automatically switches to `WIFI_MODE_STA` (AP off) once connected to home Wi-Fi; starts in STA-only mode when credentials are saved, auto-opens fallback AP if STA cannot connect for 30 s, and can be opened manually for 10 min via `MENU → WI-FI → SETUP`.
+  Điểm phát cài đặt thông minh (`ZCL01M-SETUP-xxxx`): tự tắt AP (chuyển sang `WIFI_MODE_STA`) ngay khi kết nối Wi-Fi nhà; khi đã lưu Wi-Fi chỉ bật lại AP dự phòng nếu mất mạng quá 30 giây hoặc khi mở thủ công `MENU → WI-FI → CÀI ĐẶT` (tự tắt sau 10 phút).
+- Faster knob & heating response:
+  - Event-driven OLED wakeup (`ulTaskNotifyTake`) removes up to 250 ms display lag on knob turns, plus frame-diff skipping in `oled_flush()` avoids redundant SPI transfers.
+  - `advance_ramp()` now runs before command transmission, cutting 500 ms latency on gear changes; `PB_TRANSITION_RESUME` keeps in-flight startup when turning within the same topology cold-start gear.
+  - `T°C` mode now allows knob retargeting during `ACTIVE_ZERO`/`RESUME` transitions and no longer blocks an explicit user setpoint increase behind the 15 s hold off-timer.
+  - Shorter encoder wake guard (400 ms), drained UI input batching before render, and change-driven LED updates in `indicators.c`.
+  Tối ưu độ nhạy vặn núm & hiệu năng: đánh thức OLED tức thì thay vì trễ 250 ms, bỏ gửi SPI/LED thừa khi không đổi, tăng tốc ramp công suất sớm hơn 500 ms, không nuốt thao tác hay chặn 15 giây khi chủ động vặn tăng nhiệt độ đặt ở chế độ T°C.
 
 ## Changes in 1.1.15 / Thay đổi trong 1.1.15
 

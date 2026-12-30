@@ -626,8 +626,13 @@ static esp_err_t set_temperature_locked(uint16_t temperature_c)
     const bool start_update = s_status.state == COOK_STATE_STARTING &&
         s_status.transition_pending &&
         s_status.transition_kind == PB_TRANSITION_START;
+    const bool zero_update = s_status.state == COOK_STATE_COOKING &&
+        control_mode_locked() == COOK_MODE_TEMPERATURE &&
+        s_status.transition_pending &&
+        (s_status.transition_kind == PB_TRANSITION_ACTIVE_ZERO ||
+         s_status.transition_kind == PB_TRANSITION_RESUME);
     if (s_status.state == COOK_STATE_DELAYED || s_status.state == COOK_STATE_FAULT ||
-        (s_status.transition_pending && !start_update) ||
+        (s_status.transition_pending && !start_update && !zero_update) ||
         s_status.state == COOK_STATE_STOPPING)
         return ESP_ERR_INVALID_STATE;
     if (state_active(s_status.state) && control_mode_locked() != COOK_MODE_TEMPERATURE)

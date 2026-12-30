@@ -32,6 +32,8 @@ static int64_t s_buzzer_deadline_us;
 static spi_device_handle_t s_oled;
 static bool s_oled_initialized;
 static uint8_t s_oled_frame[OLED_FRAME_BYTES];
+static uint8_t s_oled_last_frame[OLED_FRAME_BYTES];
+static bool s_oled_last_frame_valid;
 
 static void led_send_byte(uint8_t value)
 {
@@ -164,11 +166,16 @@ static esp_err_t oled_init_once(void)
         }
     }
     s_oled_initialized = true;
+    s_oled_last_frame_valid = false;
     return ESP_OK;
 }
 
 static esp_err_t oled_flush(void)
 {
+    if (s_oled_last_frame_valid &&
+        memcmp(s_oled_frame, s_oled_last_frame, OLED_FRAME_BYTES) == 0) {
+        return ESP_OK;
+    }
     for (unsigned page = 0; page < OLED_PAGES; ++page) {
         esp_err_t err = oled_command(0xb0U + page);
         if (err != ESP_OK) return err;
@@ -179,6 +186,8 @@ static esp_err_t oled_flush(void)
         err = oled_send(&s_oled_frame[page * OLED_WIDTH], OLED_WIDTH, true);
         if (err != ESP_OK) return err;
     }
+    memcpy(s_oled_last_frame, s_oled_frame, OLED_FRAME_BYTES);
+    s_oled_last_frame_valid = true;
     return ESP_OK;
 }
 
@@ -1622,7 +1631,10 @@ esp_err_t ui_oled_power(bool enabled)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     esp_err_t err = enabled ? oled_init_once() : ESP_OK;
-    if (err == ESP_OK && s_oled_initialized) err = oled_command(enabled ? 0xaf : 0xae);
+    if (err == ESP_OK && s_oled_initialized) {
+        err = oled_command(enabled ? 0xaf : 0xae);
+        if (enabled) s_oled_last_frame_valid = false;
+    }
     xSemaphoreGive(s_lock);
     return err;
 }

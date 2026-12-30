@@ -182,10 +182,13 @@ uint8_t temperature_ctrl_update(temperature_ctrl_t *controller,
     if (controller == NULL) return 0;
     if (controller->switch_ms <= UINT32_MAX - elapsed_ms)
         controller->switch_ms += elapsed_ms;
+    const bool target_changed = !controller->target_valid ||
+                                controller->last_target_c != target_c;
     const bool was_on = controller->output_on;
     const float integral_before = controller->integral;
     uint8_t gear = control_core(controller, target_c, measured_c, elapsed_ms);
-    if (controller->phase == TEMP_PHASE_HOLD && !was_on && gear != 0) {
+    if (!target_changed && controller->phase == TEMP_PHASE_HOLD &&
+        !was_on && gear != 0) {
         const int error = (int)target_c - (int)measured_c;
         if (error < (int)COOKER_TEMP_HOLD_RESTART_C ||
             controller->switch_ms < COOKER_TEMP_HOLD_MIN_OFF_MS) {

@@ -22,7 +22,7 @@ Firmware tùy biến cho **bếp từ Xiaomi Mijia ZCL01M** (`chunmi.ihcooker.yu
 - **Nấu:** Bếp khởi động vào thẳng màn Công suất mức `0`. Xoay núm chọn mức (số nhấp nháy khi chưa nấu) rồi bấm nút giữa để bật.
 - **Khi đang nấu:** Bấm nút giữa = Tạm dừng / Nấu tiếp (tự tắt sau 5 phút) · Giữ nút giữa = Dừng hẳn · Xoay núm = Đổi mức (mức `0` không hẹn giờ cũng tự tắt sau 5 phút).
 - **Phím cảm ứng:** `TIMER` mở hẹn giờ · `MENU` bật/tắt menu (`NHIỆT ĐỘ`, `WI-FI`, `KHÔI PHỤC`) · Chạm cả 2 phím = Hủy.
-- **Cài Wi-Fi:** `MENU → WI-FI → BẬT` → kết nối vào AP `ZCL01M-SETUP-xxxx` (mật khẩu mặc định `12345678`, xem trong mục `MẬT KHẨU`) → mở `http://192.168.4.1` nhập Wi-Fi **2,4 GHz**. Xem IP mới tại `WI-FI → TRẠNG THÁI`.
+- **Cài Wi-Fi:** `MENU → WI-FI → BẬT` → kết nối vào AP `ZCL01M-SETUP-xxxx` (mật khẩu mặc định `12345678`, xem trong mục `MẬT KHẨU`) → mở `http://192.168.4.1` nhập Wi-Fi **2,4 GHz**. Sau khi vào Wi-Fi nhà, AP tự tắt (tự mở lại sau 30 giây nếu mất mạng, hoặc mở tạm 10 phút qua `MENU → WI-FI → CÀI ĐẶT`). Xem IP tại `WI-FI → TRẠNG THÁI`.
 - **Home Assistant (MQTT):** Mở IP của bếp trên trình duyệt → mục **Home Assistant** → nhập `mqtt://<IP>:1883`, tài khoản và mật khẩu Mosquitto → **Lưu MQTT**.
 - **Cập nhật OTA:** Mở IP của bếp → mục **Cập nhật firmware** → chọn `firmware/production/build/zcl01m_firmware.bin` → **Cập nhật** (chỉ cho phép khi bếp đang nghỉ).
 
